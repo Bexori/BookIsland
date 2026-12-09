@@ -15,14 +15,24 @@
 //    经 SHERPA_ONNX_LIB_DIR 交给 Rust 链接, 并放进 jniLibs 随 APK 分发;
 //  - 启动器图标: 打包前把 src-tauri/icons/android 整套覆盖进 res (init 生成的是 Tauri 默认图标);
 //  - 打完立即跑 verifyApkLayout / verifyNativeLibraries / verifyApkIcons, 不合格直接失败。
+import { commandFor } from './run-command.mjs'
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { androidIconFiles, verifyApkIcons, verifyApkLayout, verifyNativeLibraries } from './apk-layout.mjs'
 import { SHERPA_ANDROID, ensureSherpaAndroid } from './fetch-sherpa-android.mjs'
 
 const env = { ...process.env, CARGO_PROFILE_DEV_DEBUG: '0' }
+if (process.platform === 'win32') {
+  // Android NDK cross-compilation cannot use CMake's default Visual Studio generator.
+  env.CMAKE_GENERATOR ||= 'Ninja'
+  const ninja = join(env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Microsoft Visual Studio', '2022', 'BuildTools', 'Common7', 'IDE', 'CommonExtensions', 'Microsoft', 'CMake', 'Ninja', 'ninja.exe')
+  if (!env.CMAKE_MAKE_PROGRAM && existsSync(ninja)) env.CMAKE_MAKE_PROGRAM = ninja
+  env.CARGO_BUILD_JOBS ||= '2'
+}
+env.ANDROID_API_LEVEL ||= '24'
+env.ANDROID_PLATFORM ||= 'android-24'
 const sdk = join(homedir(), 'android-sdk')
 if (!env.ANDROID_HOME && existsSync(sdk)) env.ANDROID_HOME = env.ANDROID_SDK_ROOT = sdk
 if (!env.LIBCLANG_PATH) {
@@ -41,12 +51,16 @@ if (!env.LIGHTREAD_ANDROID_KEYSTORE) {
 }
 
 const userHome = mkdtempSync(join(tmpdir(), 'lightread-android-user-'))
+if (dirname(resolve(userHome)) !== resolve(tmpdir()) || !basename(userHome).startsWith('lightread-android-user-')) throw new Error('Unexpected signing temporary directory')
 process.on('exit', () => rmSync(userHome, { recursive: true, force: true }))
 copyFileSync(env.LIGHTREAD_ANDROID_KEYSTORE, join(userHome, 'debug.keystore'))
 env.ANDROID_USER_HOME = userHome
 
 const project = 'src-tauri/gen/android'
-const run = (cmd, args) => execFileSync(cmd, args, { env, stdio: 'inherit' })
+const run = (cmd, args) => {
+  const invocation = commandFor(cmd, args, env)
+  return execFileSync(invocation.file, invocation.args, { env, stdio: 'inherit' })
+}
 // 读者反馈过的问题先过一遍, 不过不打包 (发版 workflow 还会再跑)
 run('npm', ['run', '--silent', 'test:reader-feedback'])
 run('npm', ['run', '--silent', 'check:i18n-keys'])

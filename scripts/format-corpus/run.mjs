@@ -6,9 +6,10 @@
 //   报告与失败截图写到 <语料目录>/report/
 // 书跑完后再测翻页落点 (scripts/e2e-page-turn.mjs, 只在不带书 id 过滤时)。
 // manifest 里写了 known 的条目是已知问题: 失败只记录, 不拦发版; 但它通过了就拦下, 提醒删掉 known。
+import { commandFor } from '../run-command.mjs'
 import { spawn, spawnSync } from 'node:child_process'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { CORPUS_DIR, entryPath, fetchCorpus } from './fetch.mjs'
@@ -22,6 +23,7 @@ const REPORT_DIR = join(CORPUS_DIR, 'report')
 
 const manifest = await fetchCorpus({ log: () => {} })
 const books = manifest.books.filter(book => book.id.includes(FILTER))
+if (relative(resolve(CORPUS_DIR), resolve(REPORT_DIR)) !== 'report') throw new Error('Unexpected corpus report directory')
 rmSync(REPORT_DIR, { recursive: true, force: true })
 mkdirSync(REPORT_DIR, { recursive: true })
 
@@ -33,7 +35,8 @@ if (!base) {
   const env = { ...process.env }
   delete env.TAURI_ENV_PLATFORM
   delete env.LIGHTREAD_UI
-  const build = spawnSync('npx', ['vite', 'build', '--logLevel', 'warn'], { stdio: 'inherit', env })
+  const buildCommand = commandFor('npx', ['vite', 'build', '--logLevel', 'warn'], env)
+  const build = spawnSync(buildCommand.file, buildCommand.args, { stdio: 'inherit', env })
   if (build.status !== 0) throw new Error('网页版构建失败')
   const port = 4300 + Math.floor(Math.random() * 500)
   // 直接起 vite 本体: 经 npx 起的话 kill 只杀掉外壳, vite preview 会一直留在机器上
@@ -47,7 +50,7 @@ if (!base) {
   }
 }
 
-const browser = await chromium.launch()
+const browser = await chromium.launch({ channel: process.env.E2E_CHANNEL ?? (process.platform === 'win32' ? 'msedge' : undefined) })
 
 /** 画布上非白像素的比例: 0 表示整页空白 (解码静默失败) */
 const inkRatio = canvasSelector => `(() => {

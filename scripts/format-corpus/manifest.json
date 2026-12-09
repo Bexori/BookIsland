@@ -55,8 +55,8 @@
         "text": "It is a truth universally acknowledged",
         "images": true
       },
-      "sha256": "bc41e616c102d33c4c37b91baaa0c87af9c73838f32d4c75c600939b1c7ea587",
-      "size": 831931
+      "sha256": "5ea413a356152cbb45e83231731e69f464a41b159285bb91522bdf3966621c94",
+      "size": 831962
     },
     {
       "id": "standardebooks-pride-kepub",
@@ -74,8 +74,8 @@
         "text": "It is a truth universally acknowledged",
         "images": true
       },
-      "sha256": "c41803d6cf8d17fff5a2f8cfda2839569ad0785fe8204bc066a7bc9573622af0",
-      "size": 802471
+      "sha256": "d8b374293677472ac430df9e10590ca86149d95987b8e25711d7bd7488717f74",
+      "size": 802499
     },
     {
       "id": "gutenberg-hongloumeng-epub3",
@@ -195,7 +195,7 @@
         "text": "It is a truth universally acknowledged",
         "images": true
       },
-      "sha256": "c0b7505e17949cbb5326e49ccbe265319b15bab0f28e1d71e309479984c0bbae",
+      "sha256": "3aa46e23e82b718d965e2919bb12655735d27fd1fc210343995b3e8d9aa9a8d3",
       "size": 974161
     },
     {
@@ -214,7 +214,7 @@
         "cover": true,
         "text": "It is a truth universally acknowledged"
       },
-      "sha256": "c0b7505e17949cbb5326e49ccbe265319b15bab0f28e1d71e309479984c0bbae",
+      "sha256": "3aa46e23e82b718d965e2919bb12655735d27fd1fc210343995b3e8d9aa9a8d3",
       "size": 974161
     },
     {

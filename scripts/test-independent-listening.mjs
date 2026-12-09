@@ -116,4 +116,11 @@ test('deleting a book while it opens cancels the pending session', async () => {
   assert.equal(listening.pendingBookId,'')
   assert.equal(listening.state,'stopped')
 })
+test('media pause toggles back to resume without mounting a reader', async () => {
+  const a=source('media'); await playListening('media',0,null); a.sentence('0:0:0')
+  const controls=media.at(-1)
+  controls.command('pause'); assert.equal(listening.state,'paused')
+  controls.command('pause'); assert.equal(listening.state,'playing')
+  controls.command('play'); assert.equal(listening.state,'playing')
+})
 test.after(() => hook.deregister())

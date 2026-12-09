@@ -143,13 +143,10 @@ test('耳机 / 媒体键: 暂停后再按「暂停」等于继续, 「播放」�
   assert.equal(mediaKeyCommand('play', 'paused'), 'resume')
   assert.equal(mediaKeyCommand('play', 'stopped'), 'start')
   assert.equal(mediaKeyCommand('play', 'playing'), 'none')
-  for (const view of ['src/views/ReaderView.vue', 'src/mobile/views/ReaderView.vue']) {
-    const src = read(view)
-    const setup = src.slice(src.indexOf('function setupMediaSession()'), src.indexOf('function updateMediaSession()'))
-    for (const action of ['play', 'pause']) {
-      assert.match(setup, new RegExp(`on\\('${action}', \\(\\) => runMediaKey\\('${action}'\\)\\)`), `${view}: '${action}' 要按当前状态决定做什么`)
-    }
-  }
+  const session = read('src/services/listening.ts')
+  assert.match(session, /mediaKeyCommand\(action, listening\.state\)/, '媒体键由独立听书会话按当前状态处理')
+  assert.match(session, /command === 'pause'[\s\S]*?pauseListening\(\)/)
+  assert.match(session, /command === 'resume'[\s\S]*?resumeListening\(\)/)
 })
 
 // 2026-11-26 Windows v2.11.2 (issue #25 复现): 上面的改法没生效。WebView2 只在 AudioContext 出声时挂系统媒体会话,
@@ -162,16 +159,15 @@ test('Windows 媒体键: 系统媒体会话在原生层, 暂停后仍在', () =>
   assert.match(read('src-tauri/src/lib.rs'), /media_controls::media_controls_update/, '原生命令要注册')
   const native = read('src-tauri/src/media_controls.rs')
   assert.match(native, /MediaPlaybackStatus::Paused/, '暂停时会话保留为已暂停')
-  const src = read('src/views/ReaderView.vue')
-  const setup = src.slice(src.indexOf('function setupMediaSession()'), src.indexOf('function updateMediaSession()'))
-  assert.match(setup, /onMediaControlsButton\(onMediaButton\)/, '阅读页要接原生按键')
-  const update = src.slice(src.indexOf('function updateMediaSession()'), src.indexOf('function clearMediaSession()'))
-  assert.match(update, /syncMediaControls\(\{ state: ttsState\.value/, '播放 / 暂停状态要上报原生层')
+  const bridge = read('src/services/listenMediaBridge.ts')
+  assert.match(bridge, /onMediaControlsButton\(dispatch\)/, '独立会话的媒体桥接收原生按键')
+  assert.match(bridge, /syncMediaControls\(info\)/, '会话的播放和暂停状态上报原生层')
+  assert.match(read('src/services/listening.ts'), /session\.media\.update\(\{ state: listening\.state/, '状态由播放会话持有')
 })
 
 // 同上 (issue #25) Android: 安卓 WebView 没有 navigator.mediaSession, 耳机线控键从来不起作用。
 // 由听书前台服务的 MediaSession 收媒体键, 经 window.__lightreadMediaKey 交给阅读页
-test('Android 耳机线控: 原生媒体会话把播放 / 暂停 / 上下段交给阅读页', async () => {
+test('Android 耳机线控: 原生媒体会话把播放 / 暂停 / 上下段交给独立会话', async () => {
   const { setListenMediaKeyHandler } = await import('../src/mobile/services/listenKeepAlive.ts')
   const got = []
   setListenMediaKeyHandler(key => got.push(key))
@@ -192,11 +188,33 @@ test('Android 耳机线控: 原生媒体会话把播放 / 暂停 / 上下段交�
   assert.match(kt, /ListenService\.onMediaKey = mediaKeyHandler/)
   assert.match(kt, /evaluateJavascript\("window\.__lightreadMediaKey\?\.\('\$key'\)"/)
 
-  const view = read('src/mobile/views/ReaderView.vue')
-  const setup = view.slice(view.indexOf('function setupMediaSession()'), view.indexOf('function updateMediaSession()'))
-  assert.match(setup, /setListenMediaKeyHandler\(key => \{[\s\S]*?runMediaKey\(key\)/, '播放 / 暂停也按当前状态决定 (与桌面同一规则)')
-  const clear = view.slice(view.indexOf('function clearMediaSession()'))
-  assert.match(clear.slice(0, 200), /setListenMediaKeyHandler\(null\)/)
+  const { listenMediaBridge } = await import('../src/services/listenMediaBridge.ts')
+  const oldMedia = Object.getOwnPropertyDescriptor(navigator, 'mediaSession')
+  const handlers = new Map(), delivered = [], reported = []
+  Object.defineProperty(navigator, 'mediaSession', { configurable: true, value: { setActionHandler(action, fn) { handlers.set(action, fn) } } })
+  globalThis.LightReadListen = { setState(...args) { reported.push(args) } }
+  const bridge = listenMediaBridge(action => delivered.push(action))
+  try {
+    for (const key of ['play', 'pause', 'next', 'prev', 'stop']) globalThis.__lightreadMediaKey(key)
+    assert.deepEqual(delivered, ['play', 'pause', 'nexttrack', 'previoustrack', 'stop'])
+    handlers.get('pause')()
+    assert.equal(delivered.at(-1), 'pause')
+    bridge.update({ state: 'paused', title: '章节', artist: '', album: '书名', chapter: '章节' })
+    assert.deepEqual(reported.at(-1), ['paused', '书名', '章节'])
+    const stale = globalThis.__lightreadMediaKey
+    bridge.close()
+    const count = delivered.length
+    stale('play')
+    assert.equal(delivered.length, count, '释放后的迟到按键不得控制新会话')
+    assert.equal(globalThis.__lightreadMediaKey, undefined)
+    assert.equal(handlers.get('play'), null)
+    assert.deepEqual(reported.at(-1), ['stopped', '', ''])
+  } finally {
+    bridge.close()
+    if (oldMedia) Object.defineProperty(navigator, 'mediaSession', oldMedia)
+    else delete navigator.mediaSession
+    delete globalThis.LightReadListen
+  }
 })
 
 // 2026-11-15 Windows / 2026-11-23 iOS (issue #24): 选了楷体正文不变 —— 书里 body / p 自带的

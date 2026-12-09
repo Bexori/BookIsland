@@ -11,9 +11,9 @@
 //   SHERPA_ONNX_ANDROID_ARCHIVE=<本地压缩包> …        # GitHub 连不上的机器: 先在别处下载好
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export const SHERPA_ANDROID = {
@@ -29,7 +29,7 @@ const ABI = 'arm64-v8a'
 const sha256 = path => createHash('sha256').update(readFileSync(path)).digest('hex')
 
 function lockedVersion() {
-  const lock = readFileSync(fileURLToPath(new URL('../src-tauri/Cargo.lock', import.meta.url)), 'utf8')
+  const lock = readFileSync(fileURLToPath(new URL('../src-tauri/Cargo.lock', import.meta.url)), 'utf8').replaceAll('\r\n', '\n')
   return lock.match(/name = "sherpa-onnx"\nversion = "([^"]+)"/)?.[1] ?? ''
 }
 
@@ -61,11 +61,21 @@ export async function ensureSherpaAndroid() {
   if (got !== archiveSha256) throw new Error(`${archive} 的 SHA-256 不对: ${got}`)
 
   const stage = join(root, 'extract')
+  if (dirname(resolve(stage)) !== resolve(root) || basename(stage) !== 'extract') throw new Error('Unexpected Sherpa extraction directory')
   rmSync(stage, { recursive: true, force: true })
   mkdirSync(stage, { recursive: true })
-  execFileSync('tar', ['-xjf', archive, '-C', stage, ...Object.keys(SHERPA_ANDROID.libs).map(lib => `./jniLibs/${ABI}/${lib}`)], { stdio: 'inherit' })
+  const members = Object.keys(SHERPA_ANDROID.libs).map(lib => './jniLibs/' + ABI + '/' + lib)
+  if (process.platform === 'win32') {
+    // Windows bsdtar may deadlock while piping through an external bzip2 filter.
+    const bzip = process.env.BZIP2 || join(process.env.ProgramFiles || 'C:\\Program Files', 'Git', 'usr', 'bin', 'bzip2.exe')
+    const tarPath = join(root, 'sherpa-android.tar')
+    const fd = openSync(tarPath, 'w')
+    try { execFileSync(bzip, ['-dc', archive], { stdio: ['ignore', fd, 'inherit'] }) } finally { closeSync(fd) }
+    try { execFileSync('tar', ['-xf', tarPath, '-C', stage, ...members], { stdio: 'inherit' }) } finally { rmSync(tarPath, { force: true }) }
+  } else execFileSync('tar', ['-xjf', archive, '-C', stage, ...members], { stdio: 'inherit' })
   mkdirSync(dir, { recursive: true })
   for (const lib of Object.keys(SHERPA_ANDROID.libs)) copyFileSync(join(stage, 'jniLibs', ABI, lib), join(dir, lib))
+  if (dirname(resolve(stage)) !== resolve(root) || basename(stage) !== 'extract') throw new Error('Unexpected Sherpa extraction directory')
   rmSync(stage, { recursive: true, force: true })
   if (!verified(dir)) throw new Error(`解出的库与记录的 SHA-256 不一致: ${dir}`)
   return dir

@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { parseArgs } from 'node:util'
 
 // Existing experimental Android installs must remain upgrade-compatible.
@@ -155,7 +155,14 @@ try {
     const expected = repositoryVersion(values.tag, values.platform ?? (values.apk ? 'android' : 'desktop'))
     console.log(`Version checks passed: ${expected.version}`)
     if (values.apk) {
-      const tool = (name, args) => execFileSync(process.env[name.toUpperCase()] || name, args, { encoding: 'utf8' })
+      const tool = (name, args) => {
+        const executable = process.env[name.toUpperCase()] || name
+        if (process.platform === 'win32' && name === 'apksigner' && executable.toLowerCase().endsWith('.bat')) {
+          const java = process.env.JAVA_HOME ? join(process.env.JAVA_HOME, 'bin', 'java.exe') : 'java'
+          return execFileSync(java, ['-jar', join(dirname(executable), 'lib', 'apksigner.jar'), ...args], { encoding: 'utf8' })
+        }
+        return execFileSync(executable, args, { encoding: 'utf8' })
+      }
       const metadata = verifyApkMetadata(tool('aapt', ['dump', 'badging', values.apk]), tool('apksigner', ['verify', '--verbose', '--print-certs', values.apk]), { ...expected, cert: values.cert })
       const bytes = readFileSync(values.apk)
       const layout = verifyApkLayout(bytes)

@@ -2,6 +2,7 @@
 //   node scripts/format-corpus/fetch.mjs          下载缺的文件; 摘要不符就失败
 //   node scripts/format-corpus/fetch.mjs --pin    新加的条目: 下载后把摘要写回 manifest (提交前人工看过)
 // 缓存目录 LIGHTREAD_CORPUS_DIR, 默认 ~/.cache/lightread-format-corpus。书不进 git。
+import { standardDownloadRedirect } from './standard-download.mjs'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -18,9 +19,16 @@ async function download(url) {
   let lastError
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
-      const res = await fetch(url, { headers: { 'user-agent': 'Mozilla/5.0 (LightRead format corpus)' }, redirect: 'follow', signal: AbortSignal.timeout(180_000) })
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      return new Uint8Array(await res.arrayBuffer())
+      let current = url
+      for (let hop = 0; hop < 3; hop++) {
+        const res = await fetch(current, { headers: { 'user-agent': 'Mozilla/5.0 (LightRead format corpus)' }, redirect: 'follow', signal: AbortSignal.timeout(180_000) })
+        if (!res.ok) throw new Error('HTTP ' + res.status)
+        const bytes = new Uint8Array(await res.arrayBuffer())
+        const next = standardDownloadRedirect(res.url, new TextDecoder().decode(bytes.subarray(0, 65536)))
+        if (!next) return bytes
+        current = next
+      }
+      throw new Error('Too many publisher download redirects')
     } catch (error) {
       lastError = error
       await new Promise(resolve => setTimeout(resolve, attempt * 3000))

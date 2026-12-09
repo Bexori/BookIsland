@@ -12,7 +12,8 @@ export function uiTarget(env: Record<string, string | undefined>): 'desktop' | '
 export function mobileUi(root = fileURLToPath(new URL('.', import.meta.url))): Plugin {
   const src = resolve(root, 'src')
   const entries: string[] = JSON.parse(readFileSync(resolve(src, 'mobile/overrides.json'), 'utf8'))
-  const overrides = new Map(entries.map(file => [resolve(src, file), resolve(src, 'mobile', file)]))
+  const moduleId = (file: string) => file.replaceAll('\\', '/')
+  const overrides = new Map(entries.map(file => [moduleId(resolve(src, file)), moduleId(resolve(src, 'mobile', file))]))
   return {
     name: 'lightread:mobile-ui',
     enforce: 'pre',
@@ -21,7 +22,7 @@ export function mobileUi(root = fileURLToPath(new URL('.', import.meta.url))): P
       const absolute = id.startsWith('.') && importer ? resolve(dirname(importer.split('?')[0]!), id)
         : id.startsWith('/src/') ? resolve(root, id.slice(1)) : id
       for (const candidate of [absolute, `${absolute}.ts`, `${absolute}.vue`, resolve(absolute, 'index.ts')]) {
-        const mobile = overrides.get(candidate)
+        const mobile = overrides.get(moduleId(candidate))
         if (mobile) return mobile + (query ? `?${query}` : '')
       }
       return null

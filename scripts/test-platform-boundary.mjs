@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { uiTarget, mobileUi } from '../vite.platform.ts'
-const root = fileURLToPath(new URL('../', import.meta.url)).replace(/\/$/, '')
+const root = fileURLToPath(new URL('../', import.meta.url)).replaceAll('\\', '/').replace(/\/$/, '')
 test('desktop target wins over preview preference; mobile requires an explicit build target', () => {
   assert.equal(uiTarget({}), 'desktop')
   assert.equal(uiTarget({LIGHTREAD_UI:'mobile'}), 'mobile')
@@ -12,7 +12,8 @@ test('desktop target wins over preview preference; mobile requires an explicit b
   for (const platform of ['android','ios']) assert.equal(uiTarget({TAURI_ENV_PLATFORM:platform}),'mobile')
 })
 test('App overrides reach shared imports and leave shared engines untouched', () => {
-  const resolve = mobileUi(root).resolveId
+  const resolveId = mobileUi(root).resolveId
+  const resolve = (...args) => { const result = resolveId(...args); return typeof result === 'string' ? result.replaceAll('\\', '/') : result }
   assert.equal(resolve('/src/main.ts'),root+'/src/mobile/main.ts')
   assert.equal(resolve('../composables/useReadingTimer.ts',root+'/src/views/ReaderView.vue'),root+'/src/mobile/composables/useReadingTimer.ts')
   assert.equal(resolve('../services/updater',root+'/src/views/SettingsView.vue'),root+'/src/mobile/services/updater.ts')
