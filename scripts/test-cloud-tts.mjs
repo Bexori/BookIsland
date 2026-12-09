@@ -5,12 +5,38 @@ import { test } from 'node:test'
 import {
   CloudTtsError, DEFAULT_DOUBAO_VOICE, DEFAULT_MINIMAX_VOICE, DOUBAO_VOICES, MINIMAX_MODELS, MINIMAX_VOICES,
   buildCloudRequest, cloudErrorCode, cloudSignature, doubaoResourceId, isTransientCloudError,
+  voicesOf,
 } from '../src/services/cloudTts.ts'
 
 const base = {
   cloudTtsProvider: 'minimax', minimaxRegion: 'cn', minimaxModel: 'speech-2.8-hd', minimaxVoice: 'female-chengshu',
   minimaxApiKey: ' mm-key ', doubaoVoice: DEFAULT_DOUBAO_VOICE, doubaoApiKey: ' db-key ', doubaoAppId: '', httpProxy: '',
 }
+
+test('MiMo 使用独立 Key、官方预置音色与固定 TTS 模型', () => {
+  const settings = { ...base, cloudTtsProvider: 'mimo', mimoApiKey: ' mimo-key ', mimoVoice: '冰糖' }
+  const req = buildCloudRequest(settings, '正文', 1.5)
+  assert.equal(req.apiKey, 'mimo-key')
+  assert.equal(req.model, 'mimo-v2.5-tts')
+  assert.equal(req.voice, '冰糖')
+  assert.equal(voicesOf('mimo').length, 9)
+  assert.ok(voicesOf('mimo').some(v => v.id === req.voice))
+  assert.throws(() => buildCloudRequest({ ...settings, mimoApiKey: '' }, '正文', 1), e => e.code === 'missing_key')
+  assert.notEqual(cloudSignature(settings), cloudSignature({ ...settings, mimoVoice: '茉莉' }))
+})
+
+test('自定义服务: 保留完整端点、独立模型音色和可选鉴权，限制语速', () => {
+  const custom = { ...base, cloudTtsProvider: 'custom', customTtsUrl: ' http://localhost:8880/v1/audio/speech ', customTtsModel: ' kokoro ', customTtsVoice: ' voice-a ', customTtsApiKey: '' }
+  assert.deepEqual(buildCloudRequest(custom, '正文', 3), {
+    provider: 'custom', endpoint: 'http://localhost:8880/v1/audio/speech', model: 'kokoro', voice: 'voice-a', apiKey: '', text: '正文', rate: 2, proxy: undefined,
+  })
+  assert.notEqual(cloudSignature(custom), cloudSignature({ ...custom, customTtsUrl: 'http://localhost:9999/v1/audio/speech' }))
+  assert.equal(cloudSignature(custom), cloudSignature({ ...custom, customTtsApiKey: 'secret' }))
+  for (const url of ['', 'file:///audio', 'https://user:pass@example.com/audio']) {
+    assert.throws(() => buildCloudRequest({ ...custom, customTtsUrl: url }, '正文', 1), e => e.code === 'bad_response')
+  }
+  assert.throws(() => buildCloudRequest({ ...custom, customTtsVoice: '' }, '正文', 1), e => e.code === 'voice')
+})
 
 test('目录: id 唯一, 默认音色在目录里, 男女声都有', () => {
   for (const [voices, fallback] of [[MINIMAX_VOICES, DEFAULT_MINIMAX_VOICE], [DOUBAO_VOICES, DEFAULT_DOUBAO_VOICE]]) {

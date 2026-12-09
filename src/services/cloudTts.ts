@@ -4,7 +4,7 @@
  * 这里只放音色目录、设置 → 请求的映射和错误分类, 都是纯函数, 契约见 scripts/test-cloud-tts.mjs.
  */
 
-export type CloudProvider = 'minimax' | 'doubao'
+export type CloudProvider = 'minimax' | 'doubao' | 'custom' | 'mimo'
 
 export interface CloudVoice {
   id: string
@@ -52,14 +52,33 @@ export const DEFAULT_MINIMAX_VOICE = 'female-chengshu'
 export const DEFAULT_DOUBAO_VOICE = 'zh_female_wenroushunv_uranus_bigtts'
 export const DEFAULT_MINIMAX_MODEL = 'speech-2.8-turbo'
 
+// Official preset catalogue: mimo.mi.com/docs/zh-CN/quick-start/usage-guide/audio/speech-synthesis-v2.5
+export const MIMO_VOICES: CloudVoice[] = [
+  { id: 'mimo_default', label: 'MiMo · 默认', gender: 'female' },
+  { id: '冰糖', label: '冰糖 · 中文', gender: 'female' },
+  { id: '茉莉', label: '茉莉 · 中文', gender: 'female' },
+  { id: '苏打', label: '苏打 · 中文', gender: 'male' },
+  { id: '白桦', label: '白桦 · 中文', gender: 'male' },
+  { id: 'Mia', label: 'Mia · English', gender: 'female' },
+  { id: 'Chloe', label: 'Chloe · English', gender: 'female' },
+  { id: 'Milo', label: 'Milo · English', gender: 'male' },
+  { id: 'Dean', label: 'Dean · English', gender: 'male' },
+]
+
 export const voicesOf = (provider: CloudProvider): CloudVoice[] =>
-  provider === 'doubao' ? DOUBAO_VOICES : MINIMAX_VOICES
+  provider === 'custom' ? [] : provider === 'mimo' ? MIMO_VOICES : provider === 'doubao' ? DOUBAO_VOICES : MINIMAX_VOICES
 
 /** 服务商接受的最高语速; 超过的按此合成 */
 export const CLOUD_RATE_MAX = 2
 
 /** 听书设置里与 API 语音有关的字段 */
 export interface CloudTtsSettings {
+  mimoApiKey?: string
+  mimoVoice?: string
+  customTtsUrl?: string
+  customTtsApiKey?: string
+  customTtsModel?: string
+  customTtsVoice?: string
   cloudTtsProvider: CloudProvider
   minimaxRegion: 'cn' | 'global'
   minimaxModel: string
@@ -73,6 +92,7 @@ export interface CloudTtsSettings {
 
 /** 传给 cloud_tts_synthesize 的请求, 字段与 Rust 的 CloudTtsRequest 一一对应 */
 export interface CloudTtsRequest {
+  endpoint?: string
   provider: CloudProvider
   apiKey: string
   voice: string
@@ -123,6 +143,22 @@ export function isTransientCloudError(error: unknown): boolean {
 export function buildCloudRequest(s: CloudTtsSettings, text: string, rate: number): CloudTtsRequest {
   const proxy = s.httpProxy?.trim() || undefined
   const clamped = Math.min(CLOUD_RATE_MAX, Math.max(0.5, rate))
+  if (s.cloudTtsProvider === 'mimo') {
+    const apiKey = s.mimoApiKey?.trim() || ''
+    if (!apiKey) throw new CloudTtsError('missing_key')
+    return { provider: 'mimo', apiKey, model: 'mimo-v2.5-tts', voice: s.mimoVoice?.trim() || 'mimo_default', text, rate: clamped, proxy }
+  }
+  if (s.cloudTtsProvider === 'custom') {
+    const endpoint = s.customTtsUrl?.trim() || ''
+    try {
+      const url = new URL(endpoint)
+      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.hash) throw new Error()
+    } catch { throw new CloudTtsError('bad_response', 'Invalid speech endpoint') }
+    const model = s.customTtsModel?.trim() || ''
+    const voice = s.customTtsVoice?.trim() || ''
+    if (!model || !voice) throw new CloudTtsError('voice', 'Model and voice are required')
+    return { provider: 'custom', endpoint, model, voice, apiKey: s.customTtsApiKey?.trim() || '', text, rate: clamped, proxy }
+  }
   if (s.cloudTtsProvider === 'doubao') {
     const apiKey = s.doubaoApiKey.trim()
     if (!apiKey) throw new CloudTtsError('missing_key')
@@ -145,6 +181,8 @@ export function buildCloudRequest(s: CloudTtsSettings, text: string, rate: numbe
 
 /** 影响合成结果的配置 (不含 Key): 用作缓存键, 变化时重读当前句 */
 export function cloudSignature(s: CloudTtsSettings): string {
+  if (s.cloudTtsProvider === 'mimo') return `mimo|mimo-v2.5-tts|${s.mimoVoice || 'mimo_default'}`
+  if (s.cloudTtsProvider === 'custom') return JSON.stringify(['custom', s.customTtsUrl, s.customTtsModel, s.customTtsVoice])
   return s.cloudTtsProvider === 'doubao'
     ? `doubao|${s.doubaoVoice}`
     : `minimax|${s.minimaxRegion}|${s.minimaxModel}|${s.minimaxVoice}`

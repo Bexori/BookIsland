@@ -101,12 +101,13 @@ import { cloudErrorCode, cloudSignature, cloudSynthesize, isTransientCloudError 
 import { sapiPlatform, sapiSynthesize } from './sapiTts.ts'
 import { cancelLocalSpeech, isLocalLlmCrash, localModel, localSpeak, refreshLocalLlm } from './localLlm.ts'
 import { LOCAL_VOICE_MODEL, speechLang, voiceModelUsable } from './localVoiceCore.ts'
+import { resetSpeechStatus, reportSpeechFallback } from './speechStatus.ts'
 
 /** 神经引擎失败后本次会话回退系统语音, 避免每段都等超时 */
 let neuralFailed = false
 // 停止期间后台合成可能仍在运行；完成后不得重新开始播放。
 let speechGeneration = 0
-export const resetEdgeFailure = () => { neuralFailed = false }
+export const resetEdgeFailure = () => { neuralFailed = false; resetSpeechStatus() }
 
 /**
  * 离线合成切块: 先按句切, 再把短句合并到 maxLen 以内; 超长句按逗号/空白再切, 最后硬切.
@@ -253,6 +254,7 @@ export function reportNeuralFailure(error: unknown) {
   if (neuralFailed) return
   neuralFailed = true
   const cloudCode = cloudErrorCode(error)
+  reportSpeechFallback('system', cloudCode ?? '')
   if (cloudCode) {
     toast(t(`tts.cloudError.${cloudCode}`), 'error', 6000)
     return

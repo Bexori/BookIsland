@@ -79,10 +79,18 @@ export const SETTINGS_SYNC_SPEC: SettingsSpec = {
   /** SAPI 语音取决于这台 Windows 装了什么 */
   sapiVoice: LOCAL,
   cloudTtsProvider: SYNC,
+  /** Saved API configurations contain credentials and remain on this device. */
+  cloudTtsProfiles: LOCAL,
   minimaxRegion: SYNC,
   minimaxModel: SYNC,
   minimaxVoice: SYNC,
   minimaxApiKey: SECRET,
+  mimoApiKey: SECRET,
+  mimoVoice: SYNC,
+  customTtsApiKey: SECRET,
+  customTtsUrl: SECRET,
+  customTtsModel: SYNC,
+  customTtsVoice: SYNC,
   doubaoVoice: SYNC,
   doubaoApiKey: SECRET,
   doubaoAppId: SECRET,

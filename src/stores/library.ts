@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import { stopListenSessionForBook } from '../services/listenSession'
 import type { BooklistRec, BooklistWantedRec, BookMeta } from '../storage'
 import { getStorage, newId } from '../storage'
 import { createCoverResolver } from '../services/coverRepair'
@@ -77,6 +78,7 @@ export const useLibrary = defineStore('library', {
       }
     },
     async removeBook(id: string) {
+      stopListenSessionForBook(id)
       const storage = await getStorage()
       const book = this.books.find(item => item.id === id) ?? await storage.getBook(id)
       // Agent 数据与论文原文件分开存放；先停止并清理，任何失败都保留书库记录供重试。

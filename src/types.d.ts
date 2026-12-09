@@ -59,6 +59,9 @@ declare module 'foliate-js/progress.js' {
 }
 
 declare module 'foliate-js/epubcfi.js' {
+  export function joinIndir(base: string, part: string): string
+  export function fromRange(range: Range): string
+  export const fake: { fromIndex(index: number): string }
   export function compare(a: string | unknown, b: string | unknown): number
   export function parse(cfi: string): unknown
   export function collapse(cfi: string, toEnd?: boolean): string

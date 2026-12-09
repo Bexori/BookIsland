@@ -28,13 +28,13 @@ function* files(dir) {
   for (const name of readdirSync(dir)) {
     const path = join(dir, name)
     if (statSync(path).isDirectory()) { if (name !== 'vendor') yield* files(path) }
-    else if (/\.(ts|vue)$/.test(name) && !/^i18n\//.test(relative(src, path)) && !/^mobile\/i18n\//.test(relative(src, path))) yield path
+    else if (/\.(ts|vue)$/.test(name) && !/^i18n\//.test(relative(src, path).replaceAll('\\', '/')) && !/^mobile\/i18n\//.test(relative(src, path).replaceAll('\\', '/'))) yield path
   }
 }
 
 const missing = []
 for (const path of files(src)) {
-  const rel = relative(src, path)
+  const rel = relative(src, path).replaceAll('\\', '/')
   const targets = rel.startsWith('mobile/') ? ['mobile'] : overrides.has(rel) ? ['desktop'] : ['desktop', 'mobile']
   const text = readFileSync(path, 'utf8')
   for (const m of text.matchAll(/\bt\(\s*'([a-zA-Z][\w-]*\.[\w.-]*[\w-])'/g)) {

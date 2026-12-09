@@ -27,6 +27,7 @@ pub struct CloudTtsRequest {
     app_id: Option<String>,
     resource_id: Option<String>,
     proxy: Option<String>,
+    endpoint: Option<String>,
 }
 
 fn fail(code: &str, detail: impl std::fmt::Display) -> String {
@@ -193,11 +194,53 @@ async fn synthesize_at(req: &CloudTtsRequest, base: Option<&str>) -> Result<Vec<
     if req.text.trim().is_empty() {
         return Err(fail("text", "文本为空"));
     }
-    if req.api_key.trim().is_empty() {
+    if req.provider != "custom" && req.api_key.trim().is_empty() {
         return Err(fail("missing_key", ""));
     }
     let http = client(req.proxy.as_deref())?;
     match req.provider.as_str() {
+        "mimo" => {
+            let host = base.unwrap_or("https://api.xiaomimimo.com");
+            let body = json!({
+                "model": "mimo-v2.5-tts",
+                "messages": [
+                    { "role": "user", "content": format!("请忠实朗读原文，不增删内容。语速约为正常语速的 {} 倍。", req.rate.clamp(0.5, 2.0)) },
+                    { "role": "assistant", "content": req.text },
+                ],
+                "audio": { "format": "mp3", "voice": req.voice },
+                "stream": false,
+            });
+            let bytes = post(http.post(format!("{host}/v1/chat/completions"))
+                .header("api-key", req.api_key.trim()), &body).await?;
+            let response: Value = serde_json::from_slice(&bytes).map_err(|_| fail("bad_response", "MiMo 响应不是 JSON"))?;
+            let data = response["choices"][0]["message"]["audio"]["data"]
+                .as_str().filter(|s| !s.is_empty()).ok_or_else(|| fail("bad_response", "MiMo 未返回音频"))?;
+            base64::engine::general_purpose::STANDARD.decode(data)
+                .map_err(|_| fail("bad_response", "MiMo 音频编码无效"))
+        }
+        "custom" => {
+            let endpoint = req.endpoint.as_deref().unwrap_or("").trim();
+            let url = reqwest::Url::parse(endpoint).map_err(|_| fail("bad_response", "无效的接口地址"))?;
+            if !matches!(url.scheme(), "http" | "https") || !url.username().is_empty()
+                || url.password().is_some() || url.fragment().is_some() {
+                return Err(fail("bad_response", "接口地址必须是 HTTP 或 HTTPS 地址"));
+            }
+            let model = req.model.as_deref().unwrap_or("").trim();
+            if model.is_empty() || req.voice.trim().is_empty() {
+                return Err(fail("voice", "请填写模型和音色 ID"));
+            }
+            let mut builder = http.post(url);
+            if !req.api_key.trim().is_empty() { builder = builder.bearer_auth(req.api_key.trim()); }
+            let audio = post(builder, &json!({
+                "model": model, "input": req.text, "voice": req.voice.trim(),
+                "response_format": "mp3", "speed": req.rate.clamp(0.5, 2.0),
+            })).await?;
+            if audio.is_empty() || serde_json::from_slice::<Value>(&audio).is_ok()
+                || audio.starts_with(b"<!DOCTYPE") || audio.starts_with(b"<html") {
+                return Err(fail("bad_response", "接口未返回 MP3 音频"));
+            }
+            Ok(audio)
+        }
         "minimax" => {
             let host = base.unwrap_or(if req.region.as_deref() == Some("global") { MINIMAX_GLOBAL } else { MINIMAX_CN });
             let builder = http
@@ -246,7 +289,45 @@ mod tests {
             app_id: None,
             resource_id: Some("seed-tts-2.0".into()),
             proxy: None,
+            endpoint: None,
         }
+    }
+
+    #[tokio::test]
+    async fn custom_speech_request() {
+        let (base, received) = serve_once("200 OK", "ID3-test-audio".into()).await;
+        let mut req = request("custom");
+        req.endpoint = Some(format!("{base}/v1/audio/speech"));
+        req.model = Some("custom-model".into());
+        req.api_key.clear();
+        let audio = synthesize_at(&req, None).await.unwrap();
+        assert_eq!(audio, b"ID3-test-audio");
+        let raw = received.await.unwrap();
+        assert!(raw.starts_with("POST /v1/audio/speech "));
+        assert!(!raw.to_lowercase().contains("authorization:"));
+        let body: Value = serde_json::from_str(raw.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert_eq!(body["model"], "custom-model");
+        assert_eq!(body["input"], req.text);
+        assert_eq!(body["voice"], "voice-a");
+        assert_eq!(body["response_format"], "mp3");
+        assert_eq!(body["speed"], 1.5);
+    }
+
+    #[tokio::test]
+    async fn mimo_speech_request() {
+        let body = json!({"choices": [{"message": {"audio": {"data": "SUQz"}}}]}).to_string();
+        let (base, received) = serve_once("200 OK", body).await;
+        let mut req = request("mimo");
+        req.voice = "冰糖".into();
+        assert_eq!(synthesize_at(&req, Some(&base)).await.unwrap(), b"ID3");
+        let raw = received.await.unwrap();
+        assert!(raw.starts_with("POST /v1/chat/completions "));
+        assert!(raw.to_lowercase().contains("api-key: secret-key"));
+        let body: Value = serde_json::from_str(raw.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        assert_eq!(body["model"], "mimo-v2.5-tts");
+        assert_eq!(body["messages"][1]["role"], "assistant");
+        assert_eq!(body["messages"][1]["content"], req.text);
+        assert_eq!(body["audio"]["voice"], "冰糖");
     }
 
     /// 回环服务: 收一个请求, 回固定响应, 把收到的原始请求交给断言

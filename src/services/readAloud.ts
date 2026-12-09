@@ -408,7 +408,8 @@ const bookmarkKey = (bookId: string) => `lightread-tts-pos:${bookId}`
 export function loadListenBookmark(bookId: string): ListenBookmark | null {
   try {
     const v = JSON.parse(localStorage.getItem(bookmarkKey(bookId)) || 'null')
-    return v && typeof v.cfi === 'string' ? v : null
+    return v && typeof v.cfi === 'string' && typeof v.chapter === 'string'
+      && typeof v.snippet === 'string' && Number.isFinite(v.at) ? v : null
   } catch { return null }
 }
 

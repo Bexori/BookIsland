@@ -1,5 +1,6 @@
 import { normalizeFocusLines, normalizeLyricAnchor } from '../services/readingModes/lyric.ts'
 import { defineStore } from 'pinia'
+import type { CloudTtsProfile } from '../services/cloudTtsProfiles'
 import { onScopeDispose, watch } from 'vue'
 import { startSettingsTracking } from '../services/sync/settingsTracker.ts'
 import { readSyncedSettings } from '../services/sync/settingsSync.ts'
@@ -262,7 +263,14 @@ interface SettingsState {
   /** SAPI 5 语音的令牌 id, 空为系统默认 */
   sapiVoice: string
   /** API 语音服务商 */
-  cloudTtsProvider: 'minimax' | 'doubao'
+  cloudTtsProvider: 'minimax' | 'doubao' | 'custom' | 'mimo'
+  cloudTtsProfiles: CloudTtsProfile[]
+  mimoApiKey: string
+  mimoVoice: string
+  customTtsUrl: string
+  customTtsApiKey: string
+  customTtsModel: string
+  customTtsVoice: string
   /** MiniMax 国内站 / 国际站: 两边的 Key 不通用 */
   minimaxRegion: 'cn' | 'global'
   minimaxModel: string
@@ -379,6 +387,13 @@ const defaults: SettingsState = {
   qwenVoice: 'female',
   sapiVoice: '',
   cloudTtsProvider: 'minimax',
+  cloudTtsProfiles: [],
+  mimoApiKey: '',
+  mimoVoice: 'mimo_default',
+  customTtsUrl: '',
+  customTtsApiKey: '',
+  customTtsModel: '',
+  customTtsVoice: '',
   minimaxRegion: 'cn',
   minimaxModel: 'speech-2.8-turbo',
   minimaxVoice: 'female-chengshu',
@@ -629,6 +644,10 @@ function load(): SettingsState {
     try { stamps = JSON.parse(localStorage.getItem('lightread-settings-sync') || 'null')?.stamps ?? {} } catch { /* 无历史记录 */ }
     merged.layoutOverrides = restoreLayoutOverrides(saved.layoutOverrides, readSyncedSettings(merged), readSyncedSettings(defaults), stamps)
     merged.version = SETTINGS_VERSION
+    merged.cloudTtsProfiles = Array.isArray(merged.cloudTtsProfiles)
+      ? merged.cloudTtsProfiles.filter((profile: CloudTtsProfile) => profile && typeof profile.id === 'string'
+        && typeof profile.name === 'string' && profile.config
+        && ['minimax', 'doubao', 'mimo', 'custom'].includes(profile.config.cloudTtsProvider)) : []
     return merged
   } catch {
     return structuredClone(defaults)

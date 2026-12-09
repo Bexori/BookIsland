@@ -187,6 +187,15 @@ export class ListenPlayer {
     this.cb.onEnd('stopped')
   }
 
+  /** Release the audio device and pending work when a book's session is discarded. */
+  dispose(): void {
+    this.halt(true)
+    const ctx = this.ctx
+    this.ctx = null
+    this.master = null
+    void ctx?.close().catch(() => {})
+  }
+
   /**
    * 定时关闭: seconds 秒内把音量渐弱到 0, 然后暂停 (继续播放时音量复原)。
    * - 'done': 已淡出并暂停;

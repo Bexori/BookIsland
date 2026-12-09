@@ -35,7 +35,8 @@ test('每个默认设置都已归类 (sync / secret / local), 归类表没有多
     }
   }
   walk(settingsDefaults(), SETTINGS_SYNC_SPEC, '')
-  assert.deepEqual([...SECRET_SETTING_PATHS].sort(), ['aiApiKey', 'doubaoApiKey', 'doubaoAppId', 'minimaxApiKey', 'webdavPass'])
+  assert.deepEqual([...SECRET_SETTING_PATHS].sort(), ['aiApiKey', 'customTtsApiKey', 'customTtsUrl', 'doubaoApiKey', 'doubaoAppId', 'mimoApiKey', 'minimaxApiKey', 'webdavPass'])
+  assert.ok(LOCAL_SETTING_PATHS.includes('cloudTtsProfiles'), 'saved API profiles never enter sync documents')
   for (const p of [
     'libraryRoot', 'calibrePath', 'customFonts', 'httpProxy', 'corsProxy', 'paperAgentEngine',
     'paperAgentExecutables', 'usageStats', 'syncSettings', 'syncSecrets', 'version', 'webdavSyncAuto',

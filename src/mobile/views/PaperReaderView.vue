@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { listenSession, stopListenSessionForBook } from '../../services/listenSession.ts'
 import AppSelect from '../../components/AppSelect.vue'
 import PdfPasswordPrompt from '../../components/PdfPasswordPrompt.vue'
 import { usePdfPassword } from '../../composables/usePdfPassword'
@@ -3377,6 +3378,8 @@ async function startTTS() {
     toast(unavailableVoice.value, 'error')
     return
   }
+  stopListenSessionForBook(listenSession.bookId)
+  await nextTick()
   const session = ++ttsSession
   stopSpeech()
   resetEdgeFailure()
@@ -3434,6 +3437,7 @@ function resumeTTS() {
 }
 
 function stopTTS() {
+  if (ttsState.value === 'stopped' && listenSession.state !== 'stopped') return
   ttsSession++
   ttsState.value = 'stopped'
   stopSpeech()

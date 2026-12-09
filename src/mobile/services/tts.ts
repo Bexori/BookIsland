@@ -102,12 +102,13 @@ import {
 } from '../../services/edgeTts.ts'
 import { isLocalCrashError, localPack, localTtsAvailable, localTtsSynthesize, localTtsWarmup } from './localTts.ts'
 import { cloudErrorCode, cloudSignature, cloudSynthesize, isTransientCloudError } from '../../services/cloudTts.ts'
+import { resetSpeechStatus, reportSpeechFallback } from '../../services/speechStatus.ts'
 
 /** 仅为本次朗读选择备用引擎；下次开始时重试用户选择的音色 */
 let fallback: 'local' | 'system' | null = null
 // 停止期间后台合成可能仍在运行；完成后不得重新开始播放。
 let speechGeneration = 0
-export const resetEdgeFailure = () => { fallback = null }
+export const resetEdgeFailure = () => { fallback = null; resetSpeechStatus() }
 
 /**
  * 离线合成切块: 先按句切, 再把短句合并到 maxLen 以内; 超长句按逗号/空白再切, 最后硬切.
@@ -239,11 +240,13 @@ export function reportNeuralFailure(error: unknown) {
   if (fallback === 'system') return
   if (!fallback && useSettings().ttsEngine === 'edge' && localTtsAvailable() && localPack.installed && !localPack.crashed) {
     fallback = 'local'
+    reportSpeechFallback('local')
     toast(t('tts.continueOffline'), 'info', 6000)
     return
   }
   fallback = 'system'
   const cloudCode = cloudErrorCode(error)
+  reportSpeechFallback('system', cloudCode ?? '')
   if (cloudCode) {
     toast(t(`tts.cloudError.${cloudCode}`), 'error', 6000)
     return

@@ -2,7 +2,10 @@
 import { pingUsage } from '../services/usageStats.ts'
 import { localPack, localTtsAvailable, refreshLocalPack } from './services/localTts.ts'
 import { useRoute, useRouter } from 'vue-router'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import ListenCapsule from '../components/ListenCapsule.vue'
+import { listenSession } from '../services/listenSession.ts'
+import ReaderRouteHost from '../components/ReaderRouteHost.vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import ToastHost from '../components/ToastHost.vue'
 import ConfirmHost from '../components/ConfirmHost.vue'
 import BookDownloadHost from '../components/BookDownloadHost.vue'
@@ -59,6 +62,13 @@ onBeforeUnmount(() => {
 useAppearance()
 const route = useRoute()
 const router = useRouter()
+
+async function returnToListeningBook() {
+  const path = `/read/${listenSession.bookId}`
+  await router.push(path)
+  await nextTick()
+  await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+}
 let stopExternalOpen: (() => void) | undefined
 let stopSync: (() => void) | undefined
 let stopTransfer: (() => void) | undefined
@@ -272,7 +282,14 @@ const settingsNav = { path: '/settings', labelKey: 'nav.settings', icon: 'M9 3h6
       </div>
     </aside>
     <main class="main">
-      <router-view :key="route.fullPath" />
+      <router-view v-slot="{ Component, route: matchedRoute }">
+        <ReaderRouteHost :component="Component" :path="matchedRoute.fullPath" :book-id="matchedRoute.path.startsWith('/read/') ? String(matchedRoute.params.id) : ''" />
+      </router-view>
+      <div v-if="listenSession.state !== 'stopped' && !immersive" class="global-listen">
+        <ListenCapsule variant="bar" :playing="listenSession.state === 'playing' || listenSession.state === 'buffering'"
+          :label="listenSession.title || t('tts.reading')" :detail="t('tts.backToListening')" detached
+          @open="returnToListeningBook" @back="returnToListeningBook"
+            @toggle="listenSession.controls?.toggle()" @stop="listenSession.controls?.stop()" />      </div>
     </main>
     <BabeldocTaskStatus />
     <LibraryUploadStatus />
@@ -283,6 +300,7 @@ const settingsNav = { path: '/settings', labelKey: 'nav.settings', icon: 'M9 3h6
 </template>
 
 <style scoped>
+.global-listen { position: fixed; z-index: 60; right: 12px; bottom: calc(68px + var(--lr-safe-bottom)); max-width: calc(100vw - 24px); padding: 4px 6px; border-radius: var(--radius-pill); background: var(--card); box-shadow: var(--shadow-2); }
 .shell {
   display: flex;
   height: 100%;

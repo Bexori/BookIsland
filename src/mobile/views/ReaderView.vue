@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import SpeechStatus from '../../components/SpeechStatus.vue'
+defineOptions({ name: 'ReaderView' })
+import { restoreReader } from '../../services/restoreReader'
 import { engineDensity } from '../services/dianjingDensity.ts'
 import AppSelect from '../../components/AppSelect.vue'
 import AppModal from '../../components/AppModal.vue'
@@ -6,7 +9,8 @@ import BookCover from '../components/BookCover.vue'
 import { pingUsage } from '../../services/usageStats.ts'
 import { noteDjReading } from '../../services/usageCounters.ts'
 import type { DjLevelIdx, DjState } from '../../services/usageStatsCore.ts'
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
+import { READER_VISIBLE } from '../../services/readerVisibility'
 import { useRoute, useRouter } from 'vue-router'
 import { getStorage, type AnnotationRec, type BookMeta } from '../../storage/index.ts'
 import { useSettings } from '../../stores/settings.ts'
@@ -19,19 +23,14 @@ import { drawHighlight, storedHighlightStyle, type HighlightStyle } from '../../
 import HighlightStylePicker from '../../components/HighlightStylePicker.vue'
 import { resolvedTheme } from '../services/appearance.ts'
 import { setPageBarsDark, setSystemBarsHidden, setKeepScreenOn, setVolumeKeyHandler, setNativeSelectionMenu, type VolumeKey } from '../../services/systemBars.ts'
-import { useListenKeepAlive } from '../composables/useListenKeepAlive.ts'
 import { copyText } from '../../services/shareOut.ts'
 import { injectFontIntoDoc, resolveFontFamily } from '../../services/fonts.ts'
 import { isTauri } from '../../storage/types.ts'
-import { listenErrorKey, listVoicesSorted, warmUpSpeech, resetEdgeFailure, systemSpeechAvailable } from '../services/tts.ts'
-import { ListenPlayer, type ListenFeed } from '../../services/listenPlayer.ts'
-import { mediaKeyCommand } from '../../services/listenMediaKeys.ts'
-import { setListenMediaKeyHandler } from '../services/listenKeepAlive.ts'
-import { SentenceCursor, loadListenBookmark, saveListenBookmark, agoBucket, type CursorPos, type ListenBookmark } from '../../services/readAloud.ts'
+import { listVoicesSorted, warmUpSpeech, resetEdgeFailure, systemSpeechAvailable } from '../services/tts.ts'
+import { SentenceCursor, loadListenBookmark, agoBucket, type CursorPos, type ListenBookmark } from '../../services/readAloud.ts'
 import { readingArea, followTarget, jumpLine, isOnScreen, followHeld, scrollMotion, prefersReducedMotion, type Area } from '../../services/readingFocus.ts'
 import { EDGE_VOICES, edgeAvailable, playAudio } from '../../services/edgeTts.ts'
 import CloudTtsConfig from '../../components/CloudTtsConfig.vue'
-import { cloudSignature } from '../../services/cloudTts'
 import { KOKORO_VOICES, DEFAULT_KOKORO_SID, kokoroVoiceLabel } from '../../services/kokoroVoices.ts'
 import { localPack, localTtsSynthesize, refreshLocalPack, localTtsAvailable } from '../services/localTts.ts'
 import LocalTtsPack from '../../components/LocalTtsPack.vue'
@@ -60,6 +59,7 @@ import { zhConvertController } from '../../services/zhConvert.ts'
 import { bilingualController, bilingualModelReady } from '../../services/bilingual.ts'
 import { localLlm, localTranslateModel, refreshLocalLlm } from '../../services/localLlm.ts'
 import ListenCapsule from '../../components/ListenCapsule.vue'
+import { listening, playListening, pauseListening, resumeListening, stopListening, skipListening, setListeningSleep } from '../../services/listening'
 import AmbientPanel from '../../components/AmbientPanel.vue'
 import ReadingModeLayer from '../../components/ReadingModeLayer.vue'
 import DianjingToggle from '../../components/DianjingToggle.vue'
@@ -93,6 +93,7 @@ const router = useRouter()
 const settings = useSettings()
 const library = useLibrary()
 const bookId = String(route.params.id)
+const readerVisible = inject(READER_VISIBLE, ref(true))
 
 const container = ref<HTMLElement>()
 const meta = ref<BookMeta>()
@@ -295,7 +296,7 @@ async function showAmbientSources() {
   const { openDownload } = await import('../../services/updater.ts')
   openDownload(siteUrlForRepoPath('docs/ambient-sources.md'))
 }
-const ttsState = ref<'stopped' | 'playing' | 'paused'>('stopped')
+const ttsState = ref<'stopped' | 'playing' | 'paused'>(listening.bookId === bookId ? listening.state : 'stopped')
 const ttsVoices = ref<{ name: string; lang: string }[]>([])
 let sectionLoadResolvers: Array<() => void> = []
 
@@ -1015,6 +1016,7 @@ function turnPageByVolume(key: VolumeKey) {
 }
 
 function handleKeydown(e: KeyboardEvent) {
+  if (!readerVisible.value) return
   // 在输入框里打字 (跳页 / 搜索 / AI) 时, 方向键和空格属于输入框
   const el = e.target as HTMLElement | null
   if (e.key !== 'Escape' && el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return
@@ -1461,79 +1463,26 @@ async function openTTSPanel() {
 const ttsBuffering = ref(false)
 /** 用户在朗读中翻页 / 跳转: 继续朗读但不再拉回视图, 提供「回到朗读位置 / 从这页听」 */
 const listenDetached = ref(false)
-const currentListenKey = ref('')
+const currentListenKey = ref(listening.bookId === bookId ? listening.position?.key ?? '' : '')
 /** 每个已渲染分节文档一个句子游标 (跨章连续滚动时同时有多个文档) */
 const slotCursors = new WeakMap<Document, SentenceCursor>()
 const offscreenDocs = new Map<number, Document>()
 const listenTexts = reactive(new Map<string, string>())
 const listenPositions = new Map<string, { index: number; fraction: number }>()
-// Text-node offsets are indexed once per document. Progress must follow the
-// spoken sentence even while the reader browses a different page or chapter.
-const listenOffsets = new WeakMap<Document, { offsets: WeakMap<Node, number>; length: number }>()
-function rememberListenPosition(key: string, index: number, range: Range | null) {
-  const doc = range?.startContainer.ownerDocument
-  if (!range || !doc?.body) return
-  let entry = listenOffsets.get(doc)
-  if (!entry) {
-    entry = { offsets: new WeakMap(), length: 0 }
-    const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      entry.offsets.set(node, entry.length)
-      entry.length += node.textContent?.length ?? 0
-    }
-    listenOffsets.set(doc, entry)
-  }
-  const offset = entry.offsets.get(range.startContainer)
-  const total = secSizes.reduce((a, b) => a + b, 0)
-  if (offset == null || !entry.length || !total) return
-  const ratio = Math.min(1, (offset + range.startOffset) / entry.length)
-  const before = secSizes.slice(0, index).reduce((a, b) => a + b, 0)
-  listenPositions.set(key, { index, fraction: (before + ratio * secSizes[index]!) / total })
-  if (listenPositions.size > 400) listenPositions.delete(listenPositions.keys().next().value!)
-}
 /** 本次会话离线合成跟不上的次数; 达到 2 次在面板上给出「改用在线模型」 */
-let localStutters = 0
 const localTooSlow = ref(false)
 
 function switchToOnline() {
   localTooSlow.value = false
-  localStutters = 0
   resetEdgeFailure()
   settings.ttsEngine = 'edge'
 }
-let listenChain: Promise<void> = Promise.resolve()
 let lastSentenceStart: { key: string; at: number; pausedBefore: number } | null = null
 
-const listenPlayer = new ListenPlayer({
-  canUseSystemSpeech: systemSpeechAvailable,
-  onSentenceStart: key => {
-    listenPosition.value = listenPositions.get(key) ?? null
-    // 定时到了句子边界 (听完本章 / 系统语音读完这句): 下一句一开口就停, 不读半句
-    if (sleepStopsBefore(key)) sleepPause()
-    // 定时器在后台 / 熄屏时可能被节流: 每句开头也对一下表
-    else if (sleepAt.value && !sleepFading.value && Date.now() >= sleepAt.value - SLEEP_FADE_SECONDS * 1000) void sleepNow()
-    listenChain = listenChain.then(() => onListenSentence(key)).catch(() => {})
-  },
-  onEnd: (reason, error) => {
-    ttsBuffering.value = false
-    ttsFailure.value = reason === 'error' ? listenErrorKey(error) : ''
-    ttsEnded.value = reason === 'finished'
-    if (ttsFailure.value && !ttsPanel.value) toast(t(ttsFailure.value), 'error')
-    if (reason === 'finished') toast(t('tts.bookFinished'), 'success')
-    if (reason !== 'stopped') finishListenSession()
-  },
-  onBuffering: waiting => {
-    ttsBuffering.value = waiting
-    // 已经出声后又缓冲 = 合成跟不上播放; 离线模型连续两次即提示改用在线模型
-    if (waiting && currentListenKey.value && settings.ttsEngine === 'local') {
-      localStutters++
-      if (localStutters === 2) {
-        localTooSlow.value = true
-        toast(t('tts.localSlow'), 'info', 5000)
-      }
-    }
-  },
-})
+// The reader sends coordinates only; the independent session owns its feed and audio.
+const listenPlayer = {
+  play: (feed: { index: number; pos: CursorPos | null }) => playListening(bookId, feed.index, feed.pos),
+}
 
 /**
  * 正在显示的分节 (阅读线所在的主章)。跨章连续滚动时 getContents() 返回所有已载分节,
@@ -1587,45 +1536,7 @@ function rememberText(key: string, text: string) {
 }
 
 /** 从 (分节, 位置) 起依次产出句子; 本节读完自动续下一节, 书末返回 null */
-function makeFeed(startIndex: number, startPos: CursorPos | null): ListenFeed {
-  let index = startIndex
-  let cur: SentenceCursor | null = null
-  let fresh = false
-  const total = view.book?.sections?.length ?? 0
-  return {
-    async next() {
-      for (let guard = 0; guard < 100000; guard++) {
-        if (!cur) {
-          if (index >= total) return null
-          if (!secSizes[index]) { index++; continue }
-          const doc = await docForSection(index)
-          if (!doc) { index++; continue }
-          cur = new SentenceCursor(doc)
-          if (startPos && index === startIndex) {
-            cur.pos = startPos
-            fresh = !!cur.current() || cur.first()
-          } else fresh = cur.first()
-          startPos = null
-          if (!fresh) { cur = null; index++; continue }
-        } else if (!fresh && !cur.next()) {
-          cur = null
-          index++
-          continue
-        }
-        fresh = false
-        const { block, sentence } = cur.pos
-        const text = cur.text()
-        const paragraphEnd = sentence === cur.sentencesOf(block).length - 1
-        const sectionEnd = paragraphEnd && cur.peek(1).length === 0
-        const key = `${index}:${block}:${sentence}`
-        rememberText(key, text)
-        rememberListenPosition(key, index, cur.current())
-        return { key, text, paragraphEnd, sectionEnd }
-      }
-      return null
-    },
-  }
-}
+function makeFeed(index: number, pos: CursorPos | null) { return { index, pos } }
 
 const parseKey = (key: string) => {
   const [index, block, sentence] = key.split(':').map(Number)
@@ -1796,17 +1707,21 @@ function clearListenHighlight() {
   }
 }
 
+let listenFollowGeneration = 0
 async function onListenSentence(key: string) {
+  const generation = ++listenFollowGeneration
+  if (leaving || !view) return
   measurePace(key)
   pingReadingAuto()
   currentListenKey.value = key
   const { index } = parseKey(key)
-  if (!listenDetached.value) {
+  if (readerVisible.value && !listenDetached.value) {
     // 朗读进入下一分节: 翻过去 (跨章连续滚动时它多半已预载在下方, 直接滚过去, 不重新加载);
     // 滚动模式下直接把这句放到焦点线, 不先停在章首再挪一次。读者刚滑过 (4 秒内) 就不去拽
     if (!loadedContent(index) && !(focusFlow() && followHeld(listenSteerAt, performance.now()))) {
       await goToListenSection(index, parseKey(key).pos)
     }
+    if (generation !== listenFollowGeneration || leaving || currentListenKey.value !== key) return
     const range = listenRange(key)
     if (range) {
       // 歌词跟读: 由歌词把当前行固定在 40% 处, 朗读这里只画高亮不滚动 (否则两者抢位置)
@@ -1816,8 +1731,7 @@ async function onListenSentence(key: string) {
       } else highlightListen(range)
     }
   }
-  saveBookmarkFor(key)
-  updateMediaSession()
+  listenBookmark.value = loadListenBookmark(bookId)
 }
 
 /** 两句起点的时间差 ÷ 上一句字数 = 实际语速 (扣除暂停) */
@@ -1832,29 +1746,6 @@ function measurePace(key: string) {
 
 // ---- 断点续读: 每句开始时记下位置 (CFI), 下次从这句接着听 ----
 const listenBookmark = ref<ListenBookmark | null>(loadListenBookmark(bookId))
-let bookmarkTimer: ReturnType<typeof setTimeout> | undefined
-
-function saveBookmarkFor(key: string) {
-  clearTimeout(bookmarkTimer)
-  bookmarkTimer = setTimeout(async () => {
-    const { index, pos } = parseKey(key)
-    const doc = await docForSection(index)
-    if (!doc) return
-    const c = new SentenceCursor(doc)
-    c.pos = pos
-    const range = c.current()
-    if (!range) return
-    let cfi = ''
-    try { cfi = view.getCFI(index, range) } catch { return }
-    // 用该句对应的章名保存断点，独立浏览不会改写听书书签的章节。
-    const position = listenPositions.get(key)
-    const chapter = position ? chapterAtFraction(position.fraction, position.index) : listenChapter.value
-    const mark: ListenBookmark = { cfi, chapter, snippet: c.text(range).slice(0, 28), at: Date.now() }
-    listenBookmark.value = mark
-    saveListenBookmark(bookId, mark)
-  }, 400)
-}
-
 /** 断点所在句的位置; 断点在显示中的分节时同时给出 Range */
 async function resolveBookmark(mark: ListenBookmark): Promise<{ index: number; pos: CursorPos; range: Range | null } | null> {
   try {
@@ -1944,123 +1835,44 @@ async function startTTS(from: ListenFrom = 'auto') {
   }
   listenDetached.value = false
   lastSentenceStart = null
-  localStutters = 0
   localTooSlow.value = false
-  restartOnResume = false
-  reanchorSleep()
   ttsState.value = 'playing'
-  listenPlayer.play(makeFeed(index!, pos))
-  setupMediaSession()
+  await listenPlayer.play(makeFeed(index!, pos))
+  syncListeningReader()
 }
 
 function pauseTTS() {
-  if (ttsState.value !== 'playing') return
-  ttsState.value = 'paused'
-  pausedAt = performance.now()
-  listenPlayer.pause()
+  if (listening.bookId !== bookId) return
+  pauseListening()
   modes.setFollowPaused(true)
-  updateMediaSession()
 }
-
 function resumeTTS() {
-  if (ttsState.value !== 'paused') return
-  ttsState.value = 'playing'
-  if (pausedAt) pausedTotal += performance.now() - pausedAt
-  pausedAt = 0
-  // 定时淡出停下的 / 暂停时改了语速音色: 从这一句开头重读, 不接着半句
-  if (restartOnResume && currentListenKey.value) {
-    restartOnResume = false
-    restartCurrentSentence()
-  } else listenPlayer.resume()
+  if (listening.bookId !== bookId) return
+  resumeListening()
   modes.setFollowPaused(false)
-  updateMediaSession()
 }
-
 function stopTTS() {
-  if (pausedAt) pausedTotal += performance.now() - pausedAt
-  pausedAt = 0
-  listenPlayer.stop()
+  if (listening.bookId === bookId || listening.pendingBookId === bookId) stopListening()
   finishListenSession()
 }
 
-/** 从当前朗读句的开头重新合成、播放 (换了语速 / 音色, 或定时停止后继续) */
-function restartCurrentSentence() {
-  const key = currentListenKey.value
-  if (!key || ttsState.value === 'stopped') return
-  const { index, pos } = parseKey(key)
-  lastSentenceStart = null
-  listenPlayer.play(makeFeed(index, pos))
-}
-/** 下次「继续」时从当前句开头读 */
-let restartOnResume = false
-
 function finishListenSession() {
-  clearTimeout(skipTimer)
-  skipTarget = null
   listenPosition.value = null
-  restartOnResume = false
   ttsState.value = 'stopped'
   ttsBuffering.value = false
   listenDetached.value = false
   currentListenKey.value = ''
   clearListenHighlight()
   setSleep(0)
-  clearMediaSession()
   void refreshBookmarkOnPage()
 }
 
-// ---- 跳句 / 跳段: 立即移到目标句并高亮, 连按时合并为一次重新合成 ----
-let skipTimer: ReturnType<typeof setTimeout> | undefined
-let skipTarget: { index: number; pos: CursorPos } | null = null
-
+// Audio navigation uses the independent source, including when the reader is absent.
 async function skipListen(kind: 'sentence' | 'paragraph', dir: 1 | -1) {
-  const key = skipTarget ? `${skipTarget.index}:${skipTarget.pos.block}:${skipTarget.pos.sentence}` : currentListenKey.value
-  if (ttsState.value === 'stopped' || !key) return
-  let { index, pos } = parseKey(key)
-  let doc = await docForSection(index)
-  if (!doc) return
-  let c = new SentenceCursor(doc)
-  c.pos = pos
-  let moved = kind === 'sentence' ? (dir > 0 ? c.next() : c.prev()) : (dir > 0 ? c.nextBlock() : c.prevBlock())
-  // 跨分节
-  for (let i = index + dir; !moved && i >= 0 && i < (view.book?.sections?.length ?? 0); i += dir) {
-    if (!secSizes[i]) continue
-    doc = await docForSection(i)
-    if (!doc) continue
-    c = new SentenceCursor(doc)
-    moved = dir > 0 ? c.first() : (kind === 'paragraph' ? c.last() && c.prevBlock() || c.last() : c.last())
-    if (moved) index = i
-  }
-  if (!moved) return
-  skipTarget = { index, pos: c.pos }
+  if (listening.bookId !== bookId) return
   listenDetached.value = false
-  restartOnResume = false
-  reanchorSleep()
-  const nextKey = `${index}:${c.pos.block}:${c.pos.sentence}`
-  rememberText(nextKey, c.text())
-  rememberListenPosition(nextKey, index, c.current())
-  listenPosition.value = listenPositions.get(nextKey) ?? null
-  currentListenKey.value = nextKey
   listenSteerAt = -Infinity
-  if (!loadedContent(index)) await goToListenSection(index, c.pos)
-  const range = listenRange(nextKey)
-  if (range) highlightListen(range, 'force')
-  clearTimeout(skipTimer)
-  skipTimer = setTimeout(() => {
-    const target = skipTarget
-    skipTarget = null
-    if (!target || ttsState.value === 'stopped') return
-    // Seeking while paused only moves the cursor. Resume must synthesize the
-    // newly selected sentence instead of continuing the old buffered audio.
-    if (ttsState.value === 'paused') {
-      restartOnResume = true
-      updateMediaSession()
-      return
-    }
-    ttsState.value = 'playing'
-    lastSentenceStart = null
-    listenPlayer.play(makeFeed(target.index, target.pos))
-  }, 350)
+  await skipListening(kind, dir)
 }
 
 /** 回到正在朗读的那一句 (翻页走开后) */
@@ -2074,6 +1886,20 @@ async function returnToListening() {
   const range = listenRange(key)
   if (range) highlightListen(range, 'force')
 }
+
+watch(readerVisible, async visible => {
+  if (!visible) {
+    stopAutoRead()
+    modes.pause()
+    closeOverlays()
+    return
+  }
+  await nextTick()
+  await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+  if (!view || loading.value || error.value) return
+  view.renderer?.render?.()
+  if (ttsState.value !== 'stopped' && currentListenKey.value) await returnToListening()
+})
 
 /** 朗读句所在分节没在屏上: 打开它; 滚动模式下顺带把这句放到焦点线 (翻页模式照旧打开章首, 随后翻到句子所在页) */
 async function goToListenSection(index: number, pos: CursorPos) {
@@ -2243,28 +2069,10 @@ function listenFromSelection() {
 
 // 听书出声时压低背景音
 watch(ttsState, s => ambient.duck(s === 'playing'), { immediate: true })
-// 安卓后台听书保活。背景音单独播放时本来就在页面隐藏后暂停, 不需要保活
-useListenKeepAlive(ttsState, () => meta.value?.title ?? '', () => chapterLabel.value)
-
-// 换音色 / 倍速 / 引擎: 从正在读的这一句开头按新设置重读 (拖语速滑条时停手 0.4 秒再重读一次);
-// 暂停中改的, 继续时从这句开头读
-let settingsRestartTimer: ReturnType<typeof setTimeout> | undefined
-watch(() => [settings.ttsEngine, settings.ttsRate, settings.edgeVoice, settings.localVoiceId, settings.ttsVoice, cloudSignature(settings), settings.minimaxApiKey, settings.doubaoApiKey, settings.doubaoAppId], () => {
-  if (ttsState.value === 'stopped') return
-  clearTimeout(settingsRestartTimer)
-  if (ttsState.value === 'paused') {
-    restartOnResume = true
-    return
-  }
-  // 先作废预合成, 免得等待期间读到旧设置的下一块
-  listenPlayer.invalidate()
-  settingsRestartTimer = setTimeout(() => {
-    if (ttsState.value === 'playing') restartCurrentSentence()
-  }, 400)
+watch(() => listening.sleepPauseVersion, () => {
+  if (listening.bookId === bookId && ambient.state.playing) ambient.fadeOutAndStop(30)
 })
-
-/** 语速显示: 1.0× / 1.25× / 0.75× (用乘号, 不用字母 x) */
-/** 语速档位: 1.0× 标「正常」; 其余两档之间可以拖 (步长 0.05) */
+/** 语速档位 */
 
 // ---- 定时关闭: 15 / 30 分钟、1 小时, 或听完本章 ----
 // 到点前 3 秒开始淡出, 到点停在暂停 (不是停止, 进度和断点都在), Toast 可一键「再听 15 分钟」。
@@ -2277,129 +2085,46 @@ const SLEEP_CHOICES: Array<{ mode: SleepMode; key: string }> = [
   { mode: 60, key: 'tts.sleep60' },
   { mode: 'chapter', key: 'tts.sleepChapter' },
 ]
-const SLEEP_FADE_SECONDS = 3
-/** 系统语音等句末最多等这么久 (一句再长也该读完了), 到了直接停 */
-const SLEEP_SENTENCE_WAIT_MS = 20000
 const sleepMode = ref<SleepMode>(0)
 const sleepAt = ref(0)
-/** 正在淡出 (最后 3 秒) */
 const sleepFading = ref(false)
-let sleepTimer: ReturnType<typeof setTimeout> | undefined
-let sleepChapter: string | undefined
-/** 「听完本章」开始时朗读所在分节; 读进不是新章开头的续篇分节 (被拆开的长章) 时跟着更新 */
-let sleepSection: number | undefined
-/** 读完这一句就停 (系统语音的定时到点) */
-let sleepAtSentenceEnd = false
-
-function setSleep(mode: SleepMode) {
-  clearTimeout(sleepTimer)
-  sleepMode.value = mode
-  sleepAt.value = 0
-  sleepChapter = undefined
-  sleepSection = undefined
-  sleepAtSentenceEnd = false
-  if (typeof mode === 'number' && mode > 0) {
-    sleepAt.value = Date.now() + mode * 60000
-    sleepTimer = setTimeout(() => void sleepNow(), mode * 60000 - SLEEP_FADE_SECONDS * 1000)
-  } else if (mode === 'chapter' && currentListenKey.value && ttsState.value !== 'stopped') {
-    sleepChapter = listenChapter.value
-    sleepSection = parseKey(currentListenKey.value).index
-  }
-  // 还没开始听: 从听到的第一句所在的章算起 (sleepStopsBefore 里补上)
-}
-
-/** 读者换了朗读位置 (开始 / 从这里听 / 跳句): 「听完本章」改为听完新位置所在的这一章 */
-function reanchorSleep() {
-  sleepSection = undefined
-  sleepChapter = undefined
-}
-
-/** 点定时徽标: 取消定时 */
+function setSleep(mode: SleepMode) { setListeningSleep(mode, bookId) }
 function cancelSleep() {
   if (!sleepMode.value) return
   setSleep(0)
   toast(t('tts.sleepCancelled'))
 }
 
-/** 时长定时到点: 淡出后暂停; 系统语音则等这句读完 */
-async function sleepNow() {
-  setSleep(0)
-  // 听书定时到点, 背景音跟着慢慢淡出
-  if (ambient.state.playing) ambient.fadeOutAndStop(30)
-  if (ttsState.value !== 'playing') return
-  sleepFading.value = true
-  const result = await listenPlayer.fadeOut(SLEEP_FADE_SECONDS)
-  sleepFading.value = false
-  if (result === 'done') sleepPause()
-  else if (result === 'unsupported' && ttsState.value === 'playing') {
-    sleepAtSentenceEnd = true
-    sleepTimer = setTimeout(() => {
-      if (sleepAtSentenceEnd && ttsState.value === 'playing') sleepPause()
-      sleepAtSentenceEnd = false
-    }, SLEEP_SENTENCE_WAIT_MS)
+/** Scoped UI subscription; destroying this reader never stops the audio session. */
+function syncListeningReader() {
+  const owns = listening.bookId === bookId
+  const pending = listening.pendingBookId === bookId
+  const state = owns ? listening.state : pending ? 'playing' : 'stopped'
+  if (ttsState.value !== state) {
+    if (state === 'paused') pausedAt = performance.now()
+    else if (pausedAt) { pausedTotal += performance.now() - pausedAt; pausedAt = 0 }
+    ttsState.value = state
   }
-}
-
-/** 分节 → 是否是目录里某一章的开头 (算一次; 目录为空时每个分节都算新章) */
-let chapterStartCache: Set<number> | null = null
-function isChapterStart(index: number): boolean {
-  if (!chapterStartCache) {
-    const set = new Set<number>()
-    const walk = (items: any[] | undefined) => {
-      for (const item of items ?? []) {
-        try {
-          const r = item?.href ? view?.book?.resolveHref?.(item.href) : null
-          if (typeof r?.index === 'number') set.add(r.index)
-        } catch { /* 无法解析的目录项 */ }
-        walk(item?.subitems)
-      }
-    }
-    walk(view?.book?.toc)
-    chapterStartCache = set
+  ttsBuffering.value = pending || (owns && listening.buffering)
+  localTooSlow.value = owns && listening.localTooSlow
+  sleepMode.value = owns ? listening.sleepMode : 0
+  sleepAt.value = owns ? listening.sleepAt : 0
+  sleepFading.value = owns && listening.sleepFading
+  if (owns || listening.endedBookId === bookId) { ttsFailure.value = listening.end === 'error' ? 'tts.error' : ''; ttsEnded.value = listening.end === 'finished' }
+  const position = owns ? listening.position : null
+  if (position) {
+    rememberText(position.key, position.text)
+    listenPositions.set(position.key, { index: position.index, fraction: position.fraction })
+    listenPosition.value = { index: position.index, fraction: position.fraction }
+    if (view && !loading.value && !leaving && currentListenKey.value !== position.key) void onListenSentence(position.key)
+    else currentListenKey.value = position.key
+  } else {
+    currentListenKey.value = ''
+    if (view) clearListenHighlight()
   }
-  return !chapterStartCache.size || chapterStartCache.has(index)
+  listenBookmark.value = loadListenBookmark(bookId)
 }
-
-/** 某句开始出声时: 是否该在它开口前停下 (听完本章 / 系统语音的句末) */
-function sleepStopsBefore(key: string): boolean {
-  if (ttsState.value !== 'playing') return false
-  if (sleepAtSentenceEnd) return true
-  if (sleepMode.value !== 'chapter') return false
-  const { index } = parseKey(key)
-  if (sleepSection == null) {
-    sleepSection = index
-    sleepChapter = listenChapter.value
-    return false
-  }
-  // TXT/HTML can contain several chapters in one spine section. Compare the
-  // spoken chapter as well, including when following the text is detached.
-  if (sleepChapter && listenChapter.value && listenChapter.value !== sleepChapter) return true
-  if (index === sleepSection) return false
-  if (isChapterStart(index)) return true
-  sleepSection = index
-  return false
-}
-
-/** 定时停下: 暂停 (不是停止), 下次继续从这一句开头读; 提示可以再听 15 分钟 */
-function sleepPause() {
-  const byChapter = sleepMode.value === 'chapter'
-  setSleep(0)
-  // 时长定时在 sleepNow 里已让背景音淡出; 听完本章在这里
-  if (byChapter && ambient.state.playing) ambient.fadeOutAndStop(30)
-  if (ttsState.value !== 'playing') return
-  pauseTTS()
-  restartOnResume = true
-  toast(t('tts.sleepDone'), 'info', 8000, {
-    label: t('tts.sleepMore'),
-    run: () => {
-      resumeTTS()
-      setSleep(15)
-    },
-  })
-}
-
-// Chapter sleep is checked against spoken positions in sleepStopsBefore;
-// browsing another chapter must neither stop playback nor move the timer.
+watch(() => [listening.bookId, listening.pendingBookId, listening.localTooSlow, listening.state, listening.buffering, listening.position, listening.sleepMode, listening.sleepAt, listening.sleepFading, listening.endVersion], syncListeningReader)
 
 /** 定时徽标: 「23:40 停止」/「听完本章停止」 */
 const sleepText = computed(() => {
@@ -2415,55 +2140,6 @@ const sleepShort = computed(() => {
   const d = new Date(sleepAt.value)
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 })
-
-// ---- 系统媒体控制: 锁屏 / 耳机键 / 键盘媒体键 ----
-function setupMediaSession() {
-  setListenMediaKeyHandler(key => {
-    if (key === 'play' || key === 'pause') runMediaKey(key)
-    else if (key === 'stop') stopTTS()
-    else void skipListen('paragraph', key === 'next' ? 1 : -1)
-  })
-  const ms = (navigator as any).mediaSession
-  if (!ms) return
-  const on = (action: string, fn: () => void) => { try { ms.setActionHandler(action, fn) } catch { /* 不支持的动作 */ } }
-  on('play', () => runMediaKey('play'))
-  on('pause', () => runMediaKey('pause'))
-  on('stop', stopTTS)
-  on('previoustrack', () => void skipListen('paragraph', -1))
-  on('nexttrack', () => void skipListen('paragraph', 1))
-  on('seekbackward', () => void skipListen('sentence', -1))
-  on('seekforward', () => void skipListen('sentence', 1))
-  updateMediaSession()
-}
-
-/** 媒体键按当前听书状态决定做什么 (Web Audio 播放时 Chromium 每次都发 'pause', 见 listenMediaKeys) */
-function runMediaKey(action: 'play' | 'pause') {
-  const command = mediaKeyCommand(action, ttsState.value)
-  if (command === 'pause') pauseTTS()
-  else if (command === 'resume') resumeTTS()
-  else if (command === 'start') void startTTS()
-}
-
-function updateMediaSession() {
-  const ms = (navigator as any).mediaSession
-  if (!ms) return
-  try {
-    const MM = (window as any).MediaMetadata
-    if (MM) ms.metadata = new MM({ title: chapterLabel.value || meta.value?.title || '', artist: meta.value?.author ?? '', album: meta.value?.title ?? '' })
-    ms.playbackState = ttsState.value === 'playing' ? 'playing' : ttsState.value === 'paused' ? 'paused' : 'none'
-  } catch { /* 忽略 */ }
-}
-
-function clearMediaSession() {
-  setListenMediaKeyHandler(null)
-  const ms = (navigator as any).mediaSession
-  if (!ms) return
-  try {
-    ms.playbackState = 'none'
-    ms.metadata = null
-    for (const a of ['play', 'pause', 'stop', 'previoustrack', 'nexttrack', 'seekbackward', 'seekforward']) ms.setActionHandler(a, null)
-  } catch { /* 忽略 */ }
-}
 
 /** 跨章连续滚动: 主章 (阅读线所在的分节) 切换 */
 function onRendererSectionChange(e: Event) {
@@ -3461,12 +3137,15 @@ onMounted(async () => {
       await view.init({})
       if (meta.value.progress) await view.goToFraction(meta.value.progress)
     } else {
-      await view.init({ lastLocation: meta.value.location })
+      await view.init({})
+      if (meta.value.location) await restoreReader(view, meta.value.location, meta.value.progress ?? 0)
     }
     if (isTextLike(meta.value.format)) {
       try { localStorage.setItem(layoutKey, TEXT_EPUB_LAYOUT) } catch { /* 忽略 */ }
     }
     loading.value = false
+    syncListeningReader()
+    if (listening.bookId === bookId && listening.position) await returnToListening()
     if (flattenToc(toc.value).length <= 1) void applySmartToc()
   } catch (e: any) {
     console.error(e)
@@ -3499,13 +3178,15 @@ onBeforeUnmount(() => {
     try { localStorage.setItem(PAGE_MEASURE_KEY, JSON.stringify(pageMeasure)) } catch { /* 忽略 */ }
   }
   stopAutoRead()
-  stopTTS()
+  clearTimeout(steerCheckTimer)
   modes.dispose()
   dj.dispose()
   // 背景音属于阅读场景, 离开阅读器即淡出停止
   ambient.stop()
   ambient.setPauseWhenHidden(null)
+  listenFollowGeneration++
   view?.close?.()
+  view?.book?.destroy?.()
   view?.remove()
   reflowAbort?.abort()
   reflow?.dispose()
@@ -3895,6 +3576,7 @@ onBeforeUnmount(() => {
 
     <!-- 听书面板 -->
     <div v-if="ttsPanel" class="tts-panel card" role="dialog" :aria-label="t('tts.title')">
+      <SpeechStatus />
       <div class="tts-head">
         <strong>{{ t('tts.title') }}</strong>
         <span v-if="ttsBuffering" class="tts-buffering">{{ t('tts.buffering') }}</span>
@@ -3965,10 +3647,11 @@ onBeforeUnmount(() => {
         <button class="btn btn-sm btn-primary" @click="listenFromHere">{{ t('tts.listenFromHere') }}</button>
       </div>
       <!-- 断点续读 -->
-      <div v-else-if="ttsState === 'stopped' && listenBookmark && !bookmarkOnPage" class="tts-notice">
+      <div v-else-if="ttsState === 'stopped' && listenBookmark" class="tts-notice">
         <span class="tts-notice-text">
           <strong>{{ t('tts.lastListened') }}</strong> {{ listenBookmark.chapter }} · {{ bookmarkAgo }}
           <span class="tts-snippet">「{{ listenBookmark.snippet }}…」</span>
+          <span class="tts-snippet">{{ t('tts.readingPosition') }}</span>
         </span>
         <button class="btn btn-sm btn-primary" @click="startTTS('bookmark')">{{ t('tts.resumeListening') }}</button>
       </div>
@@ -4027,7 +3710,10 @@ onBeforeUnmount(() => {
         </AppSelect>
       </div>
       <div v-show="ttsOptions === 'voice'" v-else-if="edgeAvailable() && settings.ttsEngine === 'cloud'" class="tts-row">
-        <CloudTtsConfig :busy="ttsState !== 'stopped'" />
+        <details class="tts-api-settings">
+          <summary>{{ t('tts.apiSettings') }}</summary>
+          <CloudTtsConfig :busy="ttsState !== 'stopped'" />
+        </details>
       </div>
       <div v-show="ttsOptions === 'voice'" v-else-if="edgeAvailable() && settings.ttsEngine === 'local'" class="tts-row">
         <label>{{ t('tts.voice') }}</label>

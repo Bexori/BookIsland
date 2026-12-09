@@ -7,7 +7,7 @@ import { chromium } from 'playwright'
 const base = process.env.E2E_BASE ?? 'http://localhost:5173'
 const mobile = process.env.E2E_MOBILE === '1'
 const shot = process.env.E2E_SHOT
-const browser = await chromium.launch()
+const browser = await chromium.launch({ channel: process.env.E2E_CHANNEL ?? (process.platform === 'win32' ? 'msedge' : undefined) })
 const page = await browser.newPage(mobile
   ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }
   : { viewport: { width: 1280, height: 860 } })
@@ -18,7 +18,7 @@ const para = '夜色像一块浸了水的墨布，慢慢盖住了远处的山。
 try {
   await page.goto(`${base}/#/library`)
   await page.setInputFiles('input[type=file][multiple]', {
-    name: '语音测试.txt', mimeType: 'text/plain', buffer: Buffer.from(`第一章\n\n${para}\n\n${para}`),
+    name: '语音测试.txt', mimeType: 'text/plain', buffer: Buffer.from(`第一章\n\n${(para + '\n\n').repeat(20)}\n第二章\n\n${(para + '\n\n').repeat(20)}`),
   })
   await page.locator('.book-card').first().waitFor()
   await page.locator('.book-card').first().click()
@@ -28,7 +28,7 @@ try {
   await page.evaluate(async () => {
     const { mockIPC, mockWindows } = await import('/node_modules/@tauri-apps/api/mocks.js')
     const rate = 8000
-    const pcm = new Int16Array(rate / 2).map((_, i) => Math.round(Math.sin(i / 3) * 8000))
+    const pcm = new Int16Array(rate * 8).map((_, i) => Math.round(Math.sin(i / 3) * 8000))
     const head = new DataView(new ArrayBuffer(44))
     const tag = (at, text) => [...text].forEach((c, i) => head.setUint8(at + i, c.charCodeAt(0)))
     tag(0, 'RIFF'); head.setUint32(4, 36 + pcm.byteLength, true); tag(8, 'WAVEfmt ')
@@ -54,6 +54,7 @@ try {
   await listen.click()
   if (mobile) await page.getByRole('button', { name: /音色|声音/ }).first().click().catch(() => {})
   await page.getByRole('button', { name: 'API', exact: true }).click()
+  await page.locator('.tts-api-settings > summary').click()
   const config = page.locator('.cloud-tts')
   await config.waitFor()
 
@@ -78,6 +79,18 @@ try {
   await config.getByRole('button', { name: '音色' }).click()
   await page.getByRole('dialog').getByText('自定义音色 ID').click()
   await config.locator('input[spellcheck=false]').fill('zh_female_wanwanxiaohe_moon_bigtts')
+  await config.locator('.cloud-profiles > summary').click()
+  await config.getByLabel('配置名称', { exact: true }).fill('豆包回归配置')
+  await config.getByRole('button', { name: '保存配置', exact: true }).click()
+  await key.fill('temporary-key')
+  await config.getByRole('button', { name: '选择配置', exact: true }).click()
+  await page.getByRole('dialog').getByText('当前手动配置', { exact: true }).click()
+  await config.getByRole('button', { name: '选择配置', exact: true }).click()
+  await page.getByRole('dialog').getByText('豆包回归配置', { exact: true }).click()
+  assert.equal(await key.inputValue(), 'db-test-key', 'saved profile restores its own key')
+  await config.getByRole('button', { name: '测试连接', exact: true }).click()
+  await config.getByText('连接成功，已收到音频', { exact: true }).waitFor()
+  await config.locator('.cloud-profiles > summary').click()
   if (shot) await page.screenshot({ path: shot })
 
   assert.equal(await page.locator('.tts-hint:visible').count(), 0, 'API 语音不显示其他引擎的说明')
@@ -101,11 +114,27 @@ try {
   assert.equal(spoken.resourceId, 'seed-tts-1.0')
   assert.ok(spoken.text.length > 0)
   await page.waitForTimeout(500)
-  assert.ok((await calls()).length - before <= 4 + 2, '预取不应超过上限太多 (按字计费)')
+  assert.ok((await calls()).length - before <= 4 + Math.ceil(15 / 8) + 2, '预取不应超过上限太多 (按字计费)')
+
+  if (!mobile) {
+    const count = (await calls()).length
+    await page.evaluate(() => { window.__playingView = document.querySelector('foliate-view'); window.__readHash = location.hash; location.hash = '#/library' })
+    await page.locator('.global-listen').waitFor()
+    await page.waitForFunction(() => !window.__playingView.isConnected)
+    assert.equal(await page.locator('foliate-view').count(), 0, 'reader iframe is destroyed while listening continues')
+    await page.waitForFunction(n => window.__cloudCalls.length > n, count)
+    await page.locator('.global-listen .lc-main').click()
+    await page.waitForFunction(() => location.hash === window.__readHash && document.querySelector('foliate-view')?.renderer?.getContents?.().some(c => c.doc?.body?.textContent.length > 100))
+    assert.equal(await page.evaluate(() => document.querySelector('foliate-view') === window.__playingView), false, 'return creates a fresh reader')
+    await page.waitForFunction(() => document.querySelector('.reader').__vueParentComponent.setupState.currentListenKey.length > 0)
+    await listen.click()
+    await page.locator('.tts-api-settings > summary').click()
+  }
 
   // 换 Key 会重置失败状态; 鉴权失败给明确提示, 不只说音色不可用
   await page.evaluate(() => { window.__cloudError = 'cloud_tts:auth:invalid key' })
   await voiceSheet(true)
+  if (!(await page.locator('.tts-api-settings').evaluate(el => el.open))) await page.locator('.tts-api-settings > summary').click()
   await key.fill('db-bad-key')
   const failedFrom = (await calls()).length
   await page.waitForFunction(from => window.__cloudCalls.length > from, failedFrom, { timeout: 15000 }).catch(() => {})

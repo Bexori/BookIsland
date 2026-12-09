@@ -1,4 +1,5 @@
-import { onBeforeUnmount, onMounted } from 'vue'
+import { inject, onBeforeUnmount, onMounted, ref } from 'vue'
+import { READER_VISIBLE } from '../services/readerVisibility'
 import { useLibrary } from '../stores/library'
 import { t } from '../i18n'
 import { localDay } from '../services/readingLog.ts'
@@ -18,10 +19,11 @@ export function useReadingTimer(
   opts: { onCredit?: (seconds: number, at: number) => void } = {},
 ): { ping: () => void; pingAuto: () => void } {
   const library = useLibrary()
+  const visible = inject(READER_VISIBLE, ref(true))
   const clock = createReadingClock(Date.now())
   let timer: ReturnType<typeof setInterval> | undefined
 
-  const ping = () => clock.input(Date.now())
+  const ping = () => { if (visible.value) clock.input(Date.now()) }
   const pingAuto = () => clock.auto(Date.now())
 
   const flush = () => {
@@ -40,7 +42,7 @@ export function useReadingTimer(
       const now = Date.now()
       // 跨零点: 先把昨天的时长按昨天落库
       if (clock.pendingFlush > 0 && localDay(clock.creditedAt) !== localDay(now)) flush()
-      clock.tick(now, 15, !document.hidden)
+      clock.tick(now, 15, !document.hidden && visible.value)
       if (clock.pendingFlush >= 60) flush()
     }, 15_000)
   })
