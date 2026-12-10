@@ -23,7 +23,7 @@ const NOW = at(31, 12)
 test('markdown: title, meta, chapter headings, quotes and notes', () => {
   const md = buildNotesExport(book, items, { format: 'md', chapters: true, notes: true, time: false, now: NOW })
   assert.match(md, /^# 《理想国》读书笔记\n/)
-  assert.match(md, /> 作者：柏拉图  \n> 3 条划线，2 条想法 · 导出自轻阅 2026-10-31/)
+  assert.match(md, /> 作者：柏拉图  \n> 3 条划线，2 条想法 · 导出自书屿 2026-10-31/)
   assert.equal(md.match(/^## 第一卷$/gm).length, 1)
   assert.match(md, /## 第七卷\n\n> 教育实际上并不像某些人所宣称的那样。\n> \n> 他们宣称/)
   assert.match(md, /> 正义不是别的，就是强者的利益。\n\n色拉叙马霍斯的立场。\n/)
@@ -96,7 +96,7 @@ test('pdf notes group by page when there is no chapter', () => {
   assert.match(md, /^# Notes on Paper/)
   assert.equal(md.match(/^## Page 3$/gm).length, 1)
   assert.match(md, /## Page 5/)
-  assert.match(md, /3 highlights · Exported from LightRead/)
+  assert.match(md, /3 highlights · Exported from BookIsland/)
 })
 
 test('sorts by book position, falls back to time when positions cannot compare', () => {
@@ -114,7 +114,9 @@ test('sorts by book position, falls back to time when positions cannot compare',
 test('file names are safe on every platform', () => {
   assert.equal(notesFileName('理想国', 'md'), '《理想国》笔记.md')
   assert.equal(notesFileName('A/B: C?', 'json', 'en'), 'A B C - notes.json')
-  assert.equal(notesFileName('', 'txt'), '《LightRead》笔记.txt')
+  assert.equal(notesFileName('', 'txt'), '《书屿》笔记.txt')
+  assert.equal(notesFileName('', 'txt', 'en'), 'BookIsland - notes.txt')
+  assert.equal(notesFileName('/:*?', 'txt'), '《书屿》笔记.txt')
   assert.ok(notesFileName('长'.repeat(200), 'csv').length < 100)
 })
 

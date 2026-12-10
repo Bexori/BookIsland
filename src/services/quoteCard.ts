@@ -374,8 +374,8 @@ const SANS = '"PingFang SC", "HarmonyOS Sans SC", "MiSans", "Noto Sans CJK SC", 
 const LATIN_SERIF = 'Georgia, "Times New Roman", serif'
 
 const LABELS = {
-  zh: { excerpt: '摘录于', brand: '轻阅 LightRead', thought: '想法', notes: 'READING NOTES', memo: '备忘录', tag: '今日书摘', from: '摘自', date: '日期' },
-  en: { excerpt: 'Excerpted', brand: 'LightRead', thought: 'Note', notes: 'READING NOTES', memo: 'Notes', tag: 'Quote of the day', from: 'From', date: 'Date' },
+  zh: { excerpt: '摘录于', brand: '书屿', thought: '想法', notes: 'READING NOTES', memo: '备忘录', tag: '今日书摘', from: '摘自', date: '日期' },
+  en: { excerpt: 'Excerpted', brand: 'BookIsland', thought: 'Note', notes: 'READING NOTES', memo: 'Notes', tag: 'Quote of the day', from: 'From', date: 'Date' },
 }
 
 type Ctx = CanvasRenderingContext2D
@@ -1132,7 +1132,7 @@ const verticalTpl: Template = (ctx, d, s, quote, W, H) => {
       }
       // 日期与朱印
       const seal = 112
-      if (s.showBrand) drawSeal(c, '轻阅书摘', MX, H - MY - seal + 20, seal, s.font)
+      if (s.showBrand) drawSeal(c, '书屿书摘', MX, H - MY - seal + 20, seal, s.font)
       if (dateStr) {
         setFont(c, dSize, s.font)
         c.fillStyle = p.muted
@@ -1681,7 +1681,7 @@ const TEMPLATES: Record<CardTemplate, Template> = {
 export async function ensureCardFonts(family: string, sample: string): Promise<void> {
   const fonts = (document as Document & { fonts?: FontFaceSet }).fonts
   if (!fonts?.load) return
-  const t = sample.slice(0, 200) || '轻阅'
+  const t = sample.slice(0, 200) || '书屿'
   await Promise.all([
     fonts.load(`400 48px ${family}`, t),
     fonts.load(`500 48px ${family}`, t),
@@ -1710,10 +1710,11 @@ export function canvasToPng(canvas: HTMLCanvasElement): Promise<Blob> {
   return new Promise((resolve, reject) => canvas.toBlob(b => (b ? resolve(b) : reject(new Error('toBlob failed'))), 'image/png'))
 }
 
-/** 卡片文件名: LightRead-书名-时间.png */
-export function cardFileName(title: string, now = Date.now()): string {
-  const safe = (cardBookTitle(title || '') || 'LightRead').replace(/[\\/:*?"<>|\u0000-\u001f《》]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40)
+/** 卡片文件名按显示语言使用书屿或 BookIsland。 */
+export function cardFileName(title: string, now = Date.now(), lang: 'zh' | 'en' = 'zh'): string {
+  const brand = lang === 'en' ? 'BookIsland' : '书屿'
+  const safe = (cardBookTitle(title || '') || brand).replace(/[\\/:*?"<>|\u0000-\u001f《》]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40)
   const d = new Date(now)
   const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}${String(d.getSeconds()).padStart(2, '0')}`
-  return `LightRead-${safe}-${stamp}.png`
+  return `${brand}-${safe}-${stamp}.png`
 }

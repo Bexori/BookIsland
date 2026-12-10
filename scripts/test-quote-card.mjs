@@ -85,7 +85,8 @@ test('vertical title columns split at punctuation and cap columns', () => {
 })
 
 test('card file name', () => {
-  assert.equal(cardFileName('理想国 / 卷一', new Date(2026, 9, 31, 8, 5, 9).getTime()), 'LightRead-理想国 卷一-20261031-080509.png')
+  assert.equal(cardFileName('理想国 / 卷一', new Date(2026, 9, 31, 8, 5, 9).getTime()), '书屿-理想国 卷一-20261031-080509.png')
+  assert.equal(cardFileName('Republic', new Date(2026, 9, 31, 8, 5, 9).getTime(), 'en'), 'BookIsland-Republic-20261031-080509.png')
 })
 
 test('backgrounds: solid and two-stop gradients parse, invalid falls back', () => {

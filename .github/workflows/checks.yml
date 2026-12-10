@@ -28,4 +28,7 @@ jobs:
         run: |
           npm run test:release-process
           npm run test:updater
+          npm run test:notes-export
+          npm run test:booklists
+          npm run test:quote-card
           node --experimental-strip-types --test scripts/test-personal-settings.mjs scripts/test-site-links.mjs scripts/test-diagnostics.mjs

@@ -1,3 +1,4 @@
+<!-- Menu SVGs: Lucide; license and attribution: public/licenses/lucide-LICENSE.txt -->
 <script setup lang="ts">
 defineProps<{ path: string }>()
 </script>

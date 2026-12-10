@@ -330,8 +330,8 @@ export function shareToMarkdown(share: BooklistShare, lang: 'zh' | 'en' = 'zh'):
     if (book.note) lines.push(`   ${book.note}`)
   })
   lines.push('', lang === 'en'
-    ? `— ${share.books.length} books · shared from LightRead`
-    : `—— 共 ${share.books.length} 本 · 来自轻阅 LightRead`)
+    ? `— ${share.books.length} books · shared from BookIsland`
+    : `—— 共 ${share.books.length} 本 · 来自书屿`)
   return lines.join('\n')
 }
 

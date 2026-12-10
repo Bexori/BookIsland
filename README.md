@@ -1,5 +1,7 @@
 # 书屿
 
+中文 · [English](README.en.md)
+
 书屿是一款基于 [LightRead](https://github.com/yzfly/LightRead) 二次开发的开源阅读器，由 Bexori 维护，主要围绕阅读与听书体验进行调整。
 
 [下载版本](https://github.com/Bexori/BookIsland/releases) · [反馈问题](https://github.com/Bexori/BookIsland/issues) · [使用手册](docs/manual/README.md)
@@ -53,11 +55,13 @@ npm run tauri dev
 
 反馈问题时，尽量附上应用版本、操作系统、书籍格式和复现步骤；提供日志前请移除 API Key 等敏感信息。
 
+维护与发版步骤见[发版说明](docs/releasing.md)，在线功能的数据流见[隐私与在线服务说明](docs/bookisland-privacy.md)。
+
 ## 来源与致谢
 
 本项目基于 **江树 / 云中江树** 创建的 [LightRead](https://github.com/yzfly/LightRead) 进行二次开发，由 Bexori 独立维护。
 
-感谢原作者、原项目贡献者及相关开源组件提供的基础工作。原项目与第三方组件的版权声明和许可信息予以保留。
+感谢原作者、原项目贡献者及相关开源组件提供的基础工作。原项目与第三方组件的版权声明和许可信息予以保留。菜单图标采用 Lucide，来源与许可见[开源资源说明](THIRD_PARTY_NOTICES.md)。
 
 ## 开源许可
 

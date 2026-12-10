@@ -165,7 +165,7 @@ onBeforeUnmount(() => {
 const android = isAndroidApp()
 const shareable = canShareFiles()
 const busy = ref(false)
-const fileName = () => cardFileName(props.data.title)
+const fileName = () => cardFileName(props.data.title, Date.now(), props.data.lang ?? settings.language)
 
 async function withBlob(fn: (blob: Blob) => Promise<void>) {
   if (busy.value) return

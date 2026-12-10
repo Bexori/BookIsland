@@ -50,7 +50,7 @@ async function saveFile() {
         import('@tauri-apps/plugin-dialog'),
         import('@tauri-apps/plugin-fs'),
       ])
-      const path = await save({ defaultPath: name, filters: [{ name: 'LightRead booklist', extensions: ['json'] }] })
+      const path = await save({ defaultPath: name, filters: [{ name: 'JSON', extensions: ['json'] }] })
       if (!path) return
       await writeFile(path, new TextEncoder().encode(json))
     } else {

@@ -60,7 +60,7 @@ const L = {
     mdTitle: (title: string) => `《${title}》读书笔记`,
     author: '作者',
     count: (h: number, n: number) => (n ? `${h} 条划线，${n} 条想法` : `${h} 条划线`),
-    exported: '导出自轻阅',
+    exported: '导出自书屿',
     thought: '想法',
     txtCount: (n: number) => `${n}个笔记`,
     page: (p: number) => `第 ${p} 页`,
@@ -71,7 +71,7 @@ const L = {
     author: 'Author',
     count: (h: number, n: number) =>
       `${h} highlight${h === 1 ? '' : 's'}` + (n ? `, ${n} note${n === 1 ? '' : 's'}` : ''),
-    exported: 'Exported from LightRead',
+    exported: 'Exported from BookIsland',
     thought: 'Note',
     txtCount: (n: number) => `${n} note${n === 1 ? '' : 's'}`,
     page: (p: number) => `Page ${p}`,
@@ -223,7 +223,8 @@ export const NOTES_MIME: Record<NotesFormat, string> = {
 
 /** 《书名》笔记.md; 去掉文件系统不允许的字符, 书名过长时截断 */
 export function notesFileName(title: string, format: NotesFormat, lang: 'zh' | 'en' = 'zh'): string {
-  const safe = (title || 'LightRead').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'LightRead'
+  const fallback = lang === 'en' ? 'BookIsland' : '书屿'
+  const safe = (title || fallback).replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || fallback
   return lang === 'en' ? `${safe} - notes.${format}` : `《${safe}》笔记.${format}`
 }
 

@@ -3,13 +3,14 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import {
   authorsCompatible, buildShare, cleanEntry, doubanSearchUrl, entryKey, entryMatchesBook, findMatchingBook, findQuery,
   normalizeIsbn, parseCuratedIndex, parseShareMarkdown, parseShareText, planAutoLink, planListImport, sameEntry,
   shareFileName, shareToJson, shareToMarkdown, titleKey, titlesMatch, validateCuratedList, yearLabel,
 } from '../src/services/booklists.ts'
 
-const DATA_DIR = new URL('../src/data/booklists/', import.meta.url).pathname
+const DATA_DIR = fileURLToPath(new URL('../src/data/booklists/', import.meta.url))
 const book = (id, title, author, extra = {}) => ({ id, title, author, kind: 'book', addedAt: 1, ...extra })
 const matches = (entry, b) => entryMatchesBook(entry, book('x', b.title, b.author))
 
@@ -138,7 +139,7 @@ test('share Markdown is readable and parses back (titles, authors, years, notes)
   const share = buildShare('我的书单', sample, { description: '冬天读的书' })
   const md = shareToMarkdown(share)
   assert.match(md, /^# 我的书单\n\n冬天读的书\n\n1\. 《红楼梦》 — 曹雪芹（1791）\n {3}读三遍\n2\. 《理想国》 — 柏拉图（前375）/)
-  assert.match(md, /共 3 本 · 来自轻阅 LightRead$/)
+  assert.match(md, /共 3 本 · 来自书屿$/)
   const back = parseShareText(md)
   assert.equal(back.name, '我的书单')
   assert.equal(back.description, '冬天读的书')
