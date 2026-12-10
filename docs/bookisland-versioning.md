@@ -7,7 +7,7 @@
 | 桌面 | npm run version:desktop -- X.Y.Z | vX.Y.Z |
 | 移动端 | npm run version:app -- X.Y.Z | app-vX.Y.Z |
 
-两条线可独立演进；修复通常递增末位，新增一批功能可递增中间位。版本命令支持 --dry-run 预览，并要求版本高于当前值。当前仍为 0.1.0。
+两条线可独立演进；修复通常递增末位，新增一批功能可递增中间位。版本命令支持 --dry-run 预览，并要求版本高于当前值。当前桌面与移动端版本分别以对应配置为准。
 
 桌面命令同步 package.json、package-lock.json 根版本、src-tauri/tauri.conf.json、Cargo.toml 和 Cargo.lock 中 lightread 主包的版本。移动端命令同步 tauri.android.conf.json / tauri.ios.conf.json，并递增主配置中的 bundle.android.versionCode；目前内部码为 2013001，不随显示版本回到小数字。
 

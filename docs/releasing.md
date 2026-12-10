@@ -15,19 +15,19 @@
 
 ## 1. 修改版本号
 
-当前发布版本仍为 0.1.0，本次整理不生成新安装包。下列 0.1.1 仅作下一次发版示例。
+以下使用 0.1.2 演示下一次桌面发版；实际版本需高于当前配置，请先预览再执行。
 
 先预览，再执行：
 
-    npm run version:desktop -- 0.1.1 --dry-run
-    npm run version:desktop -- 0.1.1
+    npm run version:desktop -- 0.1.2 --dry-run
+    npm run version:desktop -- 0.1.2
 
 命令统一更新 package.json、package-lock.json 根版本、Tauri 配置，以及 Cargo.toml / Cargo.lock 中主程序版本。其他依赖版本不随之变更，应用标识、书库路径与安装卸载配置也不会由该命令修改。版本必须递增；现有配置不一致时先报错，不自动覆盖差异。
 
 移动端独立发版时：
 
-    npm run version:app -- 0.1.1 --dry-run
-    npm run version:app -- 0.1.1
+    npm run version:app -- 0.1.2 --dry-run
+    npm run version:app -- 0.1.2
 
 它更新 Android / iOS 显示版本，并将 Android 内部 versionCode 加一。确需指定内部版本码时可传 --android-code，但必须高于上次的值。移动端暂不自动构建或发布，Android 签名与 APK 校验仍需按现有构建脚本单独完成。
 
@@ -35,15 +35,15 @@
 
     npm run test:release-process
     npm run test:updater
-    node scripts/check-release.mjs --tag v0.1.1
+    node scripts/check-release.mjs --tag v0.1.2
 
 按实际改动补充阅读、听书等验证。版本号与功能代码应先提交，再创建版本标签；已经发布的标签不要重新指向其他代码。
 
     git add <本次确认要发布的文件>
-    git commit -m "Prepare BookIsland 0.1.1"
-    git tag -a v0.1.1 -m "BookIsland 0.1.1"
+    git commit -m "Prepare BookIsland 0.1.2"
+    git tag -a v0.1.2 -m "BookIsland 0.1.2"
     git push origin HEAD:main
-    git push origin v0.1.1
+    git push origin v0.1.2
 
 tag 只是记录对应源码，不会自动打包或公开 Release。
 
@@ -59,11 +59,11 @@ Windows 本机构建仍需 Rust、MSVC、CMake、LLVM/libclang 等依赖。若�
 
 源码应保持干净，tag 应指向当前 HEAD，然后运行：
 
-    npm run release:prepare -- --tag v0.1.1 --file src-tauri/target/release/bundle/nsis/BookIsland_0.1.1_x64-setup.exe
+    npm run release:prepare -- --tag v0.1.2 --file src-tauri/target/release/bundle/nsis/BookIsland_0.1.2_x64-setup.exe
 
-默认输出目录是 src-tauri/target/release-assets/v0.1.1，包含：
+默认输出目录是 src-tauri/target/release-assets/v0.1.2，包含：
 
-- BookIsland_0.1.1_x64-setup.exe
+- BookIsland_0.1.2_x64-setup.exe
 - SHA256SUMS
 - RELEASE-MANIFEST.json
 
@@ -71,15 +71,15 @@ Windows 本机构建仍需 Rust、MSVC、CMake、LLVM/libclang 等依赖。若�
 
 可以再次校验：
 
-    npm run release:verify -- --tag v0.1.1 --dir src-tauri/target/release-assets/v0.1.1
+    npm run release:verify -- --tag v0.1.2 --dir src-tauri/target/release-assets/v0.1.2
 
 ## 5. 上传草稿并发布
 
-在本仓库 Releases 创建 Draft，选择已经推送的 v0.1.1，写明变化、提供的平台与已知限制，上传上面三个文件。不要把没有构建验证的平台写成可下载。
+在本仓库 Releases 创建 Draft，选择已经推送的 v0.1.2，写明变化、提供的平台与已知限制，上传上面三个文件。不要把没有构建验证的平台写成可下载。
 
 在 Actions 中手动运行 verify or publish Windows release：
 
-- tag 填 v0.1.1，publish 保持 false：只验证草稿。
+- tag 填 v0.1.2，publish 保持 false：只验证草稿。
 - 验证通过且确认发布后，再运行一次并选择 publish=true：公开版本。
 
 这个流程只接受草稿，不会替换已公开版本的安装包；校验失败时不会执行发布步骤。只有通过校验的现有文件会被发布，它不会补建缺失平台。

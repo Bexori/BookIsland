@@ -4,7 +4,7 @@
 
 ## 版本与平台
 
-当前公开版本为书屿 0.1.0，提供 Windows x64 安装包。此前制作过 Android arm64 测试包，其他平台尚需进一步构建和设备验证，不代表目前都有书屿发行包。
+公开版本以本仓库 Releases 为准，目前提供 Windows x64 安装包。此前制作过 Android arm64 测试包，其他平台尚需进一步构建和设备验证，不代表目前都有书屿发行包。
 
 下载请使用[本仓库 Releases](https://github.com/Bexori/BookIsland/releases)。本地阅读不需要登录账号；在线语音、AI、书源和同步会连接相应服务，详见[隐私与在线服务说明](../bookisland-privacy.md)。
 
