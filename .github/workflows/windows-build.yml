@@ -1,0 +1,59 @@
+name: BookIsland Windows build (manual)
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing desktop version tag, e.g. v0.1.1
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: bookisland-windows-${{ inputs.tag }}
+  cancel-in-progress: false
+jobs:
+  windows:
+    if: github.repository == 'Bexori/BookIsland'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      RELEASE_TAG: ${{ inputs.tag }}
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - name: Validate requested tag
+        shell: pwsh
+        run: |
+          if ($env:RELEASE_TAG -notmatch '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') { throw 'Expected vX.Y.Z' }
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          cache-targets: false
+      - run: npm ci
+      - name: Check release version
+        run: node scripts/check-release.mjs --tag $env:RELEASE_TAG
+      - name: Prepare LLVM and CMake
+        shell: pwsh
+        run: |
+          if (-not (Test-Path 'C:\Program Files\LLVM\bin\libclang.dll')) { choco install llvm --yes --no-progress }
+          'LIBCLANG_PATH=C:\Program Files\LLVM\bin' >> $env:GITHUB_ENV
+          'C:\Program Files\LLVM\bin' >> $env:GITHUB_PATH
+          cmake --version
+      - name: Build Windows x64 installer
+        shell: pwsh
+        run: npm run tauri -- build --bundles nsis
+      - name: Upload installer for manual review
+        uses: actions/upload-artifact@v4
+        with:
+          name: BookIsland-${{ inputs.tag }}-windows-x64
+          path: src-tauri/target/release/bundle/nsis/BookIsland_*_x64-setup.exe
+          if-no-files-found: error
+          retention-days: 14

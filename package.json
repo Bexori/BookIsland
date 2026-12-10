@@ -114,7 +114,12 @@
     "e2e:desktop-select": "node scripts/e2e-desktop-select.mjs",
     "e2e:highlight-style": "node scripts/e2e-highlight-style.mjs",
     "e2e:bilingual": "node scripts/e2e-bilingual.mjs",
-    "e2e:translate": "node scripts/e2e-translate.mjs"
+    "e2e:translate": "node scripts/e2e-translate.mjs",
+    "version:desktop": "node scripts/bookisland-version.mjs desktop",
+    "version:app": "node scripts/bookisland-version.mjs app",
+    "release:prepare": "node scripts/prepare-release.mjs",
+    "release:verify": "node scripts/verify-release-assets.mjs",
+    "test:release-process": "node --experimental-strip-types --test scripts/test-release-process.mjs"
   },
   "dependencies": {
     "@embedpdf/pdfium": "^2.14.4",
@@ -147,7 +152,8 @@
     "vite": "^8.1.1",
     "vite-plugin-pwa": "^1.3.0",
     "vue-tsc": "^3.3.5",
-    "wrangler": "^4.110.0"
+    "wrangler": "^4.110.0",
+    "yaml": "2.9.0"
   },
   "description": "LightRead 轻阅 — 开源本地阅读器",
   "license": "AGPL-3.0-or-later"

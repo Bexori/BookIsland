@@ -1,0 +1,31 @@
+name: BookIsland source checks
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: source-checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Version consistency
+        run: node scripts/check-release.mjs
+      - name: Type check
+        run: npx vue-tsc -b
+      - name: Release process and project boundaries
+        run: |
+          npm run test:release-process
+          npm run test:updater
+          node --experimental-strip-types --test scripts/test-personal-settings.mjs scripts/test-site-links.mjs scripts/test-diagnostics.mjs

@@ -1,4 +1,6 @@
-# LightRead 轻阅
+# 书屿开发说明
+
+本仓库由 Bexori 独立维护。当前自动化与发版规则以 `docs/releasing.md` 为准。下文继承的原项目 Mac 签名、GitCode 镜像、官网和本地 Issue worker 约定仅作历史参考，不适用于书屿的默认发布流程。
 
 开源、本地优先的电子书 / 论文阅读器。桌面 (Tauri 2) + 网页 PWA + Android 实验版。
 产品定位与已定决策见 `docs/产品设计.md`，论文阅读链路见 `docs/paper-reading.md`。
