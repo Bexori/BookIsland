@@ -29,6 +29,7 @@
   },
   "bundle": {
     "active": true,
+    "publisher": "Bexori",
     "targets": "all",
     "category": "Reference",
     "shortDescription": "开源本地阅读器",
