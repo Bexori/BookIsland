@@ -1,7 +1,8 @@
+import { UPDATE_REPO, UPDATE_NAMESPACE, UPDATE_MIRROR_ENABLED } from './updateChannel.ts'
 /**
  * 版本检查与更新下载:
  *  - 通过 GitHub Releases API 获取最新版本, 与当前版本比较
- *  - GitHub 不通或超时时自动改用 GitCode 国内镜像 (docs/gitcode-mirror.md); 镜像未开通时行为与以前一致
+ *  - 个人构建只使用自己的 GitHub 更新源，禁用原作者 GitCode 镜像回退
  *  - 桌面端经 Rust HTTP (支持代理), Web 端直接 fetch (GitHub / GitCode API 均允许 CORS)
  *  - 结果缓存 6 小时, 避免每次打开设置页都请求
  *  - 应用内下载安装: 桌面在内存里下载后写入「下载」文件夹; 安卓由 Rust 流式写入应用缓存
@@ -13,14 +14,14 @@ import { fetchRemote, remoteProxy } from './net'
 import { t } from '../i18n'
 import { toast } from './toast'
 
-const REPO = 'yzfly/LightRead'
+const REPO = UPDATE_REPO
 export const RELEASES_URL = `https://github.com/${REPO}/releases`
 export const REPO_URL = `https://github.com/${REPO}`
 export const ISSUES_URL = `https://github.com/${REPO}/issues`
 
 /** GitCode 镜像: 由 .github/workflows/mirror-gitcode.yml 在 GitHub Release 公开后同步并逐个回下载校验 */
 const MIRROR_REPO = 'langgpt/LightRead'
-export const MIRROR_RELEASES_URL = `https://gitcode.com/${MIRROR_REPO}/releases`
+export const MIRROR_RELEASES_URL = UPDATE_MIRROR_ENABLED ? "https://gitcode.com/" + MIRROR_REPO + "/releases" : RELEASES_URL
 const MIRROR_API = `https://api.gitcode.com/api/v5/repos/${MIRROR_REPO}`
 const GITHUB_DOWNLOAD_BASE = `${RELEASES_URL}/download/`
 const MIRROR_DOWNLOAD_BASE = `${MIRROR_RELEASES_URL}/download/`
@@ -75,7 +76,17 @@ export function compareVersions(a: string, b: string): number {
   return 0
 }
 
-const CACHE_KEY = 'lightread-update-check'
+const CACHE_KEY = UPDATE_NAMESPACE + '-update-check'
+function noPersonalUpdate(): UpdateInfo {
+  return { version: CURRENT_VERSION, hasUpdate: false, notes: '', publishedAt: '', pageUrl: RELEASES_URL, assets: [], source: 'github' }
+}
+function personalAssets(assets: ReleaseAsset[]): ReleaseAsset[] {
+  return assets.filter(a => UPDATE_MIRROR_ENABLED || parseReleaseDownloadUrl(a.url)?.source === 'github')
+}
+function trustedCachedInfo(info: UpdateInfo): boolean {
+  return UPDATE_MIRROR_ENABLED || (!!info && (info.pageUrl === RELEASES_URL || info.pageUrl.startsWith(RELEASES_URL + '/'))
+    && Array.isArray(info.assets) && personalAssets(info.assets).length === info.assets.length)
+}
 const CACHE_TTL = 6 * 60 * 60 * 1000
 const INCOMPLETE_CACHE_TTL = 60_000
 const FOREGROUND_CHECK_INTERVAL = 60_000
@@ -86,7 +97,7 @@ export async function checkUpdate(force = false): Promise<UpdateInfo> {
       const cached = JSON.parse(localStorage.getItem(CACHE_KEY) ?? '')
       const ttl = cached.info && pickRecommendedDownload(cached.info.assets)
         ? CACHE_TTL : INCOMPLETE_CACHE_TTL
-      if (cached.at > Date.now() - ttl && cached.info) {
+      if (cached.at > Date.now() - ttl && cached.info && trustedCachedInfo(cached.info)) {
         // hasUpdate 与当前版本相关, 不能沿用缓存时刻的结论 (升级后读旧缓存会失真)
         return { ...cached.info, hasUpdate: compareVersions(cached.info.version, CURRENT_VERSION) > 0 }
       }
@@ -96,7 +107,7 @@ export async function checkUpdate(force = false): Promise<UpdateInfo> {
   const { primary, mirror, patient } = SOURCE_TIMEOUTS
   const info = await firstSuccess<UpdateInfo>([
     () => fetchGithubRelease(primary.connect),
-    () => fetchMirrorRelease(mirror.connect),
+    ...(UPDATE_MIRROR_ENABLED ? [() => fetchMirrorRelease(mirror.connect)] : []),
     () => fetchGithubRelease(patient.connect),
   ])
   rememberSource(info.source ?? 'github')
@@ -141,7 +152,11 @@ function deadline<T>(promise: Promise<T>, ms: number, onExpire?: () => void): Pr
 async function fetchJson(url: string, accept: string, ms: number): Promise<any> {
   const controller = new AbortController()
   return deadline(
-    fetchRemote(url, undefined, { headers: { accept }, signal: controller.signal }).then(res => res.json()),
+    fetchRemote(url, undefined, { headers: { accept }, signal: controller.signal }).then(res => {
+      if (res.status === 404 && !UPDATE_MIRROR_ENABLED) return null
+      if (res.ok === false) throw new Error(t('update.fetchFailed'))
+      return res.json()
+    }),
     ms,
     () => controller.abort(),
   )
@@ -149,6 +164,9 @@ async function fetchJson(url: string, accept: string, ms: number): Promise<any> 
 
 async function fetchGithubRelease(ms: number): Promise<UpdateInfo> {
   const data = await fetchJson(`https://api.github.com/repos/${REPO}/releases/latest`, 'application/vnd.github+json', ms)
+  if (!data && !UPDATE_MIRROR_ENABLED) return noPersonalUpdate()
+  const acceptedAssets = personalAssets((data.assets ?? []).map((a: any) => ({ name: a.name, url: a.browser_download_url, size: a.size })))
+  if (!UPDATE_MIRROR_ENABLED && (!/^v\d+\.\d+\.\d+$/.test(String(data.tag_name)) || !pickRecommendedDownload(acceptedAssets) || !acceptedAssets.some(a => a.name === CHECKSUM_FILE))) return noPersonalUpdate()
   const version = String(data?.tag_name ?? '').replace(/^v/, '')
   if (!version) throw new Error(t('update.fetchFailed'))
   return {
@@ -156,12 +174,12 @@ async function fetchGithubRelease(ms: number): Promise<UpdateInfo> {
     hasUpdate: compareVersions(version, CURRENT_VERSION) > 0,
     notes: (data.body ?? '').trim(),
     publishedAt: (data.published_at ?? '').slice(0, 10),
-    pageUrl: data.html_url ?? RELEASES_URL,
-    assets: (data.assets ?? []).map((a: any) => ({
+    pageUrl: UPDATE_MIRROR_ENABLED ? data.html_url ?? RELEASES_URL : RELEASES_URL + '/tag/' + encodeURIComponent(data.tag_name),
+    assets: personalAssets((data.assets ?? []).map((a: any) => ({
       name: a.name,
       url: a.browser_download_url,
       size: a.size,
-    })),
+    }))),
     source: 'github',
   }
 }
@@ -178,13 +196,14 @@ const SAFE_NAME = /^[^/\\?#]+$/
 
 /** GitCode 下载地址: 与 GitHub 相同的 tag 与文件名 */
 export function mirrorDownloadUrl(tag: string, name: string): string {
+  if (!UPDATE_MIRROR_ENABLED) return GITHUB_DOWNLOAD_BASE + encodeURIComponent(tag) + '/' + encodeURIComponent(name)
   return `${MIRROR_DOWNLOAD_BASE}${encodeURIComponent(tag)}/${encodeURIComponent(name)}`
 }
 
 /** 识别 GitHub / GitCode 的 Release 附件地址 */
 export function parseReleaseDownloadUrl(url: string): { source: ReleaseSource; tag: string; name: string } | null {
   for (const [source, base] of [['github', GITHUB_DOWNLOAD_BASE], ['gitcode', MIRROR_DOWNLOAD_BASE]] as const) {
-    if (!url.startsWith(base)) continue
+    if ((source === 'gitcode' && !UPDATE_MIRROR_ENABLED) || !url.startsWith(base)) continue
     const parts = url.slice(base.length).split(/[?#]/)[0].split('/')
     if (parts.length !== 2) return null
     try {
@@ -212,6 +231,10 @@ export interface DownloadStep {
 export function downloadPlan(url: string): DownloadStep[] {
   const { primary, mirror, patient } = SOURCE_TIMEOUTS
   const parsed = parseReleaseDownloadUrl(url)
+  if (!UPDATE_MIRROR_ENABLED) {
+    if (!parsed || parsed.source !== 'github') throw new IntegrityError(t('update.downloadFailed'))
+    return [{ url, source: 'github', ...primary }, { url, source: 'github', ...patient }]
+  }
   if (!parsed) return [{ url, source: null, ...patient }]
   const github = `${GITHUB_DOWNLOAD_BASE}${encodeURIComponent(parsed.tag)}/${encodeURIComponent(parsed.name)}`
   const gitcode = mirrorDownloadUrl(parsed.tag, parsed.name)
@@ -229,6 +252,7 @@ export function downloadPlan(url: string): DownloadStep[] {
 
 /** GitHub 不通时, 把本项目的 Release 页面/附件链接换成 GitCode 对应地址; 其他链接返回 null */
 export function mirrorLinkFor(url: string): string | null {
+  if (!UPDATE_MIRROR_ENABLED) return null
   const download = parseReleaseDownloadUrl(url)
   if (download) return download.source === 'github' ? mirrorDownloadUrl(download.tag, download.name) : null
   const path = url.startsWith(RELEASES_URL) ? url.slice(RELEASES_URL.length).split(/[?#]/)[0] : null
@@ -252,6 +276,7 @@ export function parseSha256Sums(text: string): Map<string, string> {
  * GitCode 不返回附件大小, 镜像流程把大小写在说明末尾的 HTML 注释里。
  */
 export function parseMirrorReleases(list: unknown): UpdateInfo | null {
+  if (!UPDATE_MIRROR_ENABLED) return null
   if (!Array.isArray(list)) return null
   let best: any = null
   for (const release of list) {
@@ -285,7 +310,7 @@ export function parseMirrorReleases(list: unknown): UpdateInfo | null {
   }
 }
 
-const SOURCE_KEY = 'lightread-update-source'
+const SOURCE_KEY = UPDATE_NAMESPACE + '-update-source'
 
 function rememberSource(source: ReleaseSource) {
   try {
@@ -295,6 +320,7 @@ function rememberSource(source: ReleaseSource) {
 
 /** 最近一次检查更新只能经镜像完成 (GitHub 不通) */
 export function githubUnreachable(): boolean {
+  if (!UPDATE_MIRROR_ENABLED) return false
   try {
     const record = JSON.parse(localStorage.getItem(SOURCE_KEY) ?? '')
     return record.source === 'gitcode' && record.at > Date.now() - CACHE_TTL
@@ -380,6 +406,7 @@ export const WEB_PROBE_MS = 3_500
 
 /** 桌面 / 安卓应用交给系统浏览器打开, Web 端新开标签页 */
 export async function openDownload(link: string) {
+  if (!UPDATE_MIRROR_ENABLED && link !== RELEASES_URL && !link.startsWith(RELEASES_URL + '/')) throw new IntegrityError(t('update.downloadFailed'))
   // GitHub 不通时, 发布页与安装包链接改开 GitCode 镜像
   const known = (githubUnreachable() && mirrorLinkFor(link)) || link
   if (isTauri()) {
@@ -533,7 +560,7 @@ async function verifyDownload(url: string, digest: () => Promise<string>): Promi
   const expected = (await loadChecksums(asset.tag))?.get(asset.name)
   if (!expected) {
     // 旧行为: GitHub 直连不强制校验; 第三方镜像没有校验值则拒绝
-    if (asset.source === 'gitcode') throw new IntegrityError(t('update.checksumUnavailable'))
+    if (asset.source === 'gitcode' || !UPDATE_MIRROR_ENABLED) throw new IntegrityError(t('update.checksumUnavailable'))
     return
   }
   if (await digest() !== expected) throw new IntegrityError(t('update.checksumMismatch'))
@@ -608,6 +635,7 @@ async function loadChecksums(tag: string): Promise<Map<string, string> | null> {
   }
   try {
     const github = () => fetchSums(`${GITHUB_DOWNLOAD_BASE}${encodeURIComponent(tag)}/${CHECKSUM_FILE}`, primary.connect)
+    if (!UPDATE_MIRROR_ENABLED) return await github()
     const gitcode = () => fetchSums(mirrorDownloadUrl(tag, CHECKSUM_FILE), mirror.connect)
     return await firstSuccess(githubUnreachable() ? [gitcode, github] : [github, gitcode])
   } catch {
@@ -634,7 +662,7 @@ export async function openInstaller(path: string): Promise<InstallResult> {
   return 'opened'
 }
 
-const PENDING_KEY = 'lightread-update-pending-install'
+const PENDING_KEY = UPDATE_NAMESPACE + '-update-pending-install'
 /** 去设置页开权限后多久内回来仍自动接着安装 */
 const PENDING_TTL = 30 * 60_000
 

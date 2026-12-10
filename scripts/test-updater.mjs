@@ -11,7 +11,9 @@ globalThis.__updaterTest = state
 globalThis.__APP_VERSION__ = '1.3.0'
 globalThis.__APP_ARCH__ = ''
 const updaterUrl = new URL('../src/services/updater.ts', import.meta.url).href
+// Legacy transport coverage uses an explicit legacy policy; personal policy has its own suite.
 const modules = {
+  './updateChannel.ts': "export const UPDATE_REPO='yzfly/LightRead'; export const UPDATE_NAMESPACE='lightread'; export const UPDATE_MIRROR_ENABLED=true",
   '../storage/types': 'export const isTauri = () => globalThis.__updaterTest.native',
   './net': 'export const fetchRemote = (...args) => { globalThis.__updaterTest.calls.push(args); return globalThis.__updaterTest.fetcher(...args) }; export const remoteProxy = () => globalThis.__updaterTest.proxy',
   './toast': 'export const toast = (...args) => { globalThis.__updaterTest.toasts.push(args) }',
