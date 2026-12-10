@@ -2,7 +2,7 @@
 
 <img src="public/favicon.svg" width="76" alt="LightRead 轻阅图标" />
 
-# LightRead 轻阅 · 开源免费的全格式电子书阅读器
+# LightRead 轻阅 · Bexori 开源版
 
 **让想读的书，变成读进去的书。**
 
@@ -10,19 +10,41 @@ EPUB / PDF / MOBI / AZW3 / TXT 全格式 · 点睛阅读 · 多种阅读模式 �
 
 [中文](README.md) · [English](README.en.md)
 
-[![Latest release](https://img.shields.io/github/v/release/yzfly/LightRead?display_name=tag&sort=semver)](https://github.com/yzfly/LightRead/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/yzfly/LightRead/total)](https://github.com/yzfly/LightRead/releases)
+[![Latest release](https://img.shields.io/github/v/release/Bexori/LightRead?display_name=tag&sort=semver)](https://github.com/Bexori/LightRead/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/Bexori/LightRead/total)](https://github.com/Bexori/LightRead/releases)
 [![License: AGPL v3+](https://img.shields.io/badge/License-AGPL_v3%2B-blue.svg)](LICENSE)
 
-**[官网](https://code.jiangshu.ai/LightRead/)** · **[下载桌面版](https://code.jiangshu.ai/LightRead/#download)** · **[下载安卓 App](https://code.jiangshu.ai/LightRead/download/android)** · [国内镜像（GitCode）](https://gitcode.com/langgpt/LightRead/releases) · [使用手册](https://code.jiangshu.ai/LightRead/manual/) · [反馈建议](https://github.com/yzfly/LightRead/issues)
+**[项目仓库](https://github.com/Bexori/LightRead)** · **[下载与发布](https://github.com/Bexori/LightRead/releases)** · [反馈建议](https://github.com/Bexori/LightRead/issues) · [使用手册](docs/manual/README.md) · [原项目](https://github.com/yzfly/LightRead)
 
-Windows · macOS · Linux · Android · iOS（TestFlight 测试版）· 网页 PWA
+当前重点：Windows · Android arm64 测试版 · 网页开发
 
 免费、开源、无广告。本地阅读无需账号、无需联网；藏书、进度与笔记默认留在自己的设备上。
 
 <img src="docs/screenshots/feature-library.png" width="1000" alt="LightRead 轻阅本地电子书书库：封面书架、分类标签、自建书单与每本书的阅读进度" />
 
 </div>
+
+## 项目定位与来源
+
+LightRead 轻阅是由 **Bexori** 独立维护的开源电子书阅读与听书项目，围绕本地书库、跨页面持续听书、朗读位置恢复和自带 API 的语音服务持续改进。目前沿用 LightRead 名称，代码、问题反馈与版本发布统一在 [Bexori/LightRead](https://github.com/Bexori/LightRead) 维护。
+
+本项目基于 **江树 / 云中江树** 创建的 [yzfly/LightRead](https://github.com/yzfly/LightRead) 进行二次开发。阅读引擎、书库、PDF、同步等基础能力来自原项目，保留原作者署名、原许可证及第三方致谢。本仓库独立维护改造，不代表原作者官方发行版。
+
+## 已有改造
+
+下表描述截至 **2026-12-10** 当前源码中的改动；安装包是否包含某项改动，以其对应源码及发布说明为准。
+
+| 方向 | 已实现的改动 | 适用范围与说明 |
+| --- | --- | --- |
+| 持续听书 | 为 EPUB / TXT 等流式书籍抽离播放会话与正文数据源，退出阅读页后继续播放 | 这条播放链路不再依赖缓存整个阅读页；各格式支持情况仍需分别验证 |
+| 返回与定位 | 改进继续阅读和恢复加载流程；从主页胶囊回到当前朗读位置 | 阅读进度与听书书签分别保存，恢复依赖有效书籍结构与书签 |
+| 播放控制 | 主页胶囊与阅读页面板操作同一会话，处理切书与过期异步请求 | 阅读页不重复显示额外全局胶囊；实验性的桌面跟读悬浮窗口已移除 |
+| 语音 API | 增加 MiMo 与自定义 TTS 接口，支持多套配置、连接检查与试听 | 自定义服务须匹配当前支持的协议；并非任意 API 都能自动读取音色 |
+| 失败反馈 | 补充语音错误分类、回退提示与当前服务和音色信息 | 云语音需自备凭据，服务可用性与费用由服务商决定 |
+| 构建与更新 | 修复 Windows 环境 Android 构建和移动端模块解析；更新器改用本仓库 | 更新源隔离尚需重新打包安装，此前制作的包仍含旧逻辑 |
+
+目前主要在 Windows 上开发，并制作过 Android arm64 测试包。下文功能介绍与截图主要沿用原项目资料，用于说明基础能力；截图可能与当前界面不同。原项目支持的平台不代表本仓库已经提供对应安装包或完成同等范围的真机验证。
+
 
 [PDF 翻译](#pdf-翻译外文资料也能读进去) · [点睛阅读](#点睛阅读让重点自己浮出来) · [书单](#书单把想读变成下一本) · [阅读记录](#阅读记录看见每天读过的时间) · [听书与专注](#听书与专注找到自己的阅读节奏)
 
@@ -126,34 +148,16 @@ Windows · macOS · Linux · Android · iOS（TestFlight 测试版）· 网页 P
 
 ## 下载与安装
 
-桌面版和安卓 App 分开发版，各自的最新版都在下面的渠道里。已安装的应用会在应用内提示更新。
+**安装包只从 [Bexori/LightRead Releases](https://github.com/Bexori/LightRead/releases) 获取。** 若没有对应平台的发布包，请使用本仓库源码构建。原作者官网、GitCode 与原仓库发布的安装包不包含这里的新增改造。
 
-| 渠道 | 地址 | 适合 |
-| --- | --- | --- |
-| 官网固定链接 | `https://code.jiangshu.ai/LightRead/download/<平台>`：[Windows x64](https://code.jiangshu.ai/LightRead/download/windows) · [Windows ARM64](https://code.jiangshu.ai/LightRead/download/windows-arm64) · [mac](https://code.jiangshu.ai/LightRead/download/mac) · [mac-intel](https://code.jiangshu.ai/LightRead/download/mac-intel) · [linux](https://code.jiangshu.ai/LightRead/download/linux) · [linux-deb](https://code.jiangshu.ai/LightRead/download/linux-deb) · [linux-rpm](https://code.jiangshu.ai/LightRead/download/linux-rpm) · [android](https://code.jiangshu.ai/LightRead/download/android) · [ios](https://code.jiangshu.ai/LightRead/download/ios)（TestFlight） | 链接不变，始终下载最新版；加 `?mirror=gitcode` 走国内镜像 |
-| GitHub Releases · 桌面版 | [github.com/yzfly/LightRead/releases/latest](https://github.com/yzfly/LightRead/releases/latest) | Windows、macOS、Linux |
-| GitHub Releases · 安卓 App | [以 `app-v` 开头的版本](https://github.com/yzfly/LightRead/releases?q=app-v&expanded=true) | Android 手机、平板 |
-| GitCode 国内镜像 | [gitcode.com/langgpt/LightRead/releases](https://gitcode.com/langgpt/LightRead/releases) | 访问 GitHub 慢时使用，桌面版与 App 均有 |
-| 应用内更新 | 设置 → 关于 → 检查更新 | 已安装用户；GitHub 访问不了时自动改用 GitCode 镜像 |
-| 源码构建 / 网页版 | 见下方「开发者：从源码运行」 | 自行部署网页 PWA 或二次开发 |
+当前源码中的桌面端与 Android 更新器仅检查本仓库，不再回退到原作者镜像；旧更新缓存与待安装记录也已隔离。可用更新需要对应平台安装包与 SHA256SUMS，没有合适发布包时不提示更新。桌面版标签使用 vX.Y.Z，App 独立发布使用 app-vX.Y.Z。
 
-按设备选择安装包（`x.y.z` 为版本号）：
+> **旧包提醒：** 之前制作的 Windows 安装包和 Android 测试包尚未包含更新源隔离。修改源码不会改变已安装客户端；安装包含该改动的新包前，请不要接受原版更新。这次文档更新不代表已经发布新安装包。
 
-| 设备 | 安装包 |
-| --- | --- |
-| Windows，Intel / AMD x64 | `LightRead_x.y.z_x64-setup.exe` |
-| Windows，ARM64 | `LightRead_x.y.z_arm64-installer.exe` |
-| macOS · Apple 芯片（M 系列） | `LightRead_x.y.z_aarch64.dmg` |
-| macOS · Intel | `LightRead_x.y.z_x64.dmg` |
-| Ubuntu / Debian | `LightRead_x.y.z_amd64.deb` |
-| Fedora / RHEL | `LightRead-x.y.z-1.x86_64.rpm` |
-| 其他 Linux | `LightRead_x.y.z_amd64.AppImage` |
-| Android 7.0+（arm64） | `LightRead_app-vx.y.z_android_arm64.apk` |
-
-每个版本附带 `SHA256SUMS`，可核对下载文件是否完整。安装后，把第一本书拖进轻阅即可开始。[完整安装与升级指南](docs/installation.md) · [三分钟上手](docs/manual/README.md#三分钟上手)
+更新隔离只针对应用更新检查和安装包下载，账号、同步等其他在线服务尚未整体迁移。原项目的新代码由维护者评估、合并并验证后，再通过本仓库发布。
 
 <a id="android实验性"></a>
-**Android 说明：** App 目前是实验版（包名 `com.yzfly.lightread.debug`），同签名新版可直接覆盖升级。历史版本可能签名不同；遇到安装冲突，先保留旧应用，导出并验证应用目录外的备份，再按[迁移步骤](docs/installation.md#android实验性)操作。
+**Android 测试版：** 面向 Android 7.0+ arm64，仍沿用包名 com.yzfly.lightread.debug。覆盖升级需要兼容签名与递增版本号；本项目与原作者安装包可能签名不同。遇到冲突时先导出并验证应用目录外的书库备份，避免直接清除数据。通用操作见[原项目安装说明](docs/installation.md)，其中原作者下载入口不适用于本仓库。
 
 <details>
 <summary>开发者：从源码运行</summary>
@@ -161,7 +165,7 @@ Windows · macOS · Linux · Android · iOS（TestFlight 测试版）· 网页 P
 网页版需要 Node.js；桌面版还需要 Rust 与对应平台的 Tauri 2 构建依赖。
 
 ```bash
-git clone https://github.com/yzfly/LightRead.git
+git clone https://github.com/Bexori/LightRead.git
 cd LightRead
 npm install
 npm run dev          # 网页开发
@@ -172,15 +176,17 @@ npm run tauri dev    # 桌面开发
 
 </details>
 
-## 一起把轻阅做得更好
+## 参与项目
 
-喜欢轻阅，欢迎 **[Star](https://github.com/yzfly/LightRead)**，也欢迎[提出建议](https://github.com/yzfly/LightRead/issues)、提交 PR 或推荐合法公开书源。
+使用问题、缺陷和建议请提交到 [Bexori/LightRead Issues](https://github.com/Bexori/LightRead/issues)，代码贡献请向本仓库提交 PR。反馈阅读或听书问题时，请说明系统、安装包版本、书籍格式、复现步骤及相关日志，不要上传 API Key 等凭据。
 
-作者：**江树 / 云中江树** · 微信：**1796060717**（备注 `LightRead`）· 微信公众号：**云中江树**
+维护者：**Bexori**。原项目作者：**江树 / 云中江树**。感谢[原项目及其贡献者](https://github.com/yzfly/LightRead)提供的基础能力。
 
-<sub>本页为实际应用界面截图；书架、阅读记录与 PDF 译文使用演示数据，示例读物与封面为本项目制作，不随应用附送。[截图复现说明](docs/screenshots/README.md)</sub>
+<sub>下文及功能介绍中的截图主要继承自原项目，含演示书籍、阅读记录与译文数据；示例读物与封面不随应用附送。[截图说明](docs/screenshots/README.md)</sub>
 
 ## 开源协议
+
+本项目继续采用原项目的 AGPL-3.0-or-later 许可证，保留原作者和第三方组件的版权、许可声明。Bexori 负责本仓库的修改维护；发布修改版时应提供可获取的对应源码和修改说明。
 
 [GNU Affero General Public License v3.0 or later](LICENSE)
 

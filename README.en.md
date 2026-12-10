@@ -2,7 +2,7 @@
 
 <img src="public/favicon.svg" width="76" alt="LightRead logo" />
 
-# LightRead · Free, open-source ebook reader for every format
+# LightRead · Bexori Open Source Edition
 
 **Turn your reading list into time well spent.**
 
@@ -10,19 +10,41 @@ EPUB / PDF / MOBI / AZW3 / TXT and more · Key-idea highlighting · Many reading
 
 [中文](README.md) · English
 
-[![Latest release](https://img.shields.io/github/v/release/yzfly/LightRead?display_name=tag&sort=semver)](https://github.com/yzfly/LightRead/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/yzfly/LightRead/total)](https://github.com/yzfly/LightRead/releases)
+[![Latest release](https://img.shields.io/github/v/release/Bexori/LightRead?display_name=tag&sort=semver)](https://github.com/Bexori/LightRead/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/Bexori/LightRead/total)](https://github.com/Bexori/LightRead/releases)
 [![License: AGPL v3+](https://img.shields.io/badge/License-AGPL_v3%2B-blue.svg)](LICENSE)
 
-**[Website](https://code.jiangshu.ai/LightRead/)** · **[Download for desktop](https://code.jiangshu.ai/LightRead/#download)** · **[Download the Android app](https://code.jiangshu.ai/LightRead/download/android)** · [China mirror (GitCode)](https://gitcode.com/langgpt/LightRead/releases) · [User guide (中文)](https://code.jiangshu.ai/LightRead/manual/) · [Feedback](https://github.com/yzfly/LightRead/issues)
+**[Repository](https://github.com/Bexori/LightRead)** · **[Downloads and releases](https://github.com/Bexori/LightRead/releases)** · [Feedback](https://github.com/Bexori/LightRead/issues) · [User guide (中文)](docs/manual/README.md) · [Original project](https://github.com/yzfly/LightRead)
 
-Windows · macOS · Linux · Android · Web PWA
+Current focus: Windows · Android arm64 testing · Web development
 
 Free, open source, no ads. Local reading needs no account or internet connection; your books, progress, and notes stay on your device by default.
 
 <img src="docs/screenshots/feature-library.png" width="1000" alt="LightRead local ebook library with cover grid, tags, custom booklists and reading progress" />
 
 </div>
+
+## Purpose and origin
+
+LightRead is an open-source reading and listening project independently maintained by **Bexori**, focused on local libraries, uninterrupted listening across pages, restoring the spoken position, and bring-your-own-API speech services. It currently retains the LightRead name. Source, issues, and releases are maintained at [Bexori/LightRead](https://github.com/Bexori/LightRead).
+
+This project is derived from [yzfly/LightRead](https://github.com/yzfly/LightRead), created by **江树 / 云中江树**. The reading engine, library, PDF tools, sync, and other core capabilities come from the original project. Original attribution, the license, and third-party acknowledgments are retained. This repository is maintained independently and is not an official release from the original author.
+
+## Implemented changes
+
+These changes are in the current source as of **2026-12-10**. Check each package's corresponding source and release notes for what it includes.
+
+| Area | Changes | Scope |
+| --- | --- | --- |
+| Continuous listening | Independent playback sessions and book data sources for EPUB / TXT and other reflowable books | Playback can continue after the reader is destroyed; format support must be verified separately |
+| Navigation | Improved continue-reading and restoration; return from the home player to the spoken position | Reading progress and listening bookmarks are stored separately; restoration requires valid book structure and bookmarks |
+| Controls | Shared session for home and reader controls; book-switch and stale async request handling | No duplicate global capsule in the reader; the experimental desktop text overlay was removed |
+| Speech APIs | MiMo and custom TTS, saved profiles, connection checks, and previews | Custom APIs must match a supported protocol; automatic voice discovery is not universal |
+| Failure feedback | Speech error classification, fallback notices, and current provider/voice information | Cloud speech requires your credentials; availability and charges depend on the provider |
+| Builds and updates | Windows Android-build and mobile module-resolution fixes; updates restricted to this repository | Update isolation requires a rebuilt installation; previously built packages still use the old policy |
+
+Development has primarily been on Windows, and an Android arm64 test build has been produced. The feature tour and screenshots below are largely inherited from the original project and may differ from the current UI. Original platform support does not imply that this repository has corresponding installers or equivalent device-testing coverage.
+
 
 [PDF translation](#pdf-translation-keep-the-original-in-view) · [Guided reading](#guided-reading-let-the-key-ideas-stand-out) · [Booklists](#booklists-give-your-next-read-a-place) · [Reading stats](#reading-stats-see-your-reading-add-up) · [Listen & focus](#listen--focus-read-at-your-own-pace)
 
@@ -124,35 +146,17 @@ Enable curated booklists in Settings → Features. Availability, access conditio
 
 Local data stays on your device by default. Online sources, speech, AI, and sync connect to their respective services; remote AI receives the relevant text. Library packages exclude app settings, credentials, and agent workspaces. [Sync guide (中文) →](docs/manual/04-使用说明.md#8-多端同步)
 
-## Install
+## Downloads and installation
 
-Desktop and Android are released separately; each channel below always has the latest of both. Installed apps also check for updates in-app.
+**Get packages only from [Bexori/LightRead Releases](https://github.com/Bexori/LightRead/releases).** If there is no release for your platform, build this repository from source. Packages from the original author's website, GitCode, or repository do not contain these modifications.
 
-| Channel | Link | For |
-| --- | --- | --- |
-| Fixed links on the website | `https://code.jiangshu.ai/LightRead/download/<platform>`: [Windows x64](https://code.jiangshu.ai/LightRead/download/windows) · [Windows ARM64](https://code.jiangshu.ai/LightRead/download/windows-arm64) · [mac](https://code.jiangshu.ai/LightRead/download/mac) · [mac-intel](https://code.jiangshu.ai/LightRead/download/mac-intel) · [linux](https://code.jiangshu.ai/LightRead/download/linux) · [linux-deb](https://code.jiangshu.ai/LightRead/download/linux-deb) · [linux-rpm](https://code.jiangshu.ai/LightRead/download/linux-rpm) · [android](https://code.jiangshu.ai/LightRead/download/android) | The link never changes and always serves the newest build; add `?mirror=gitcode` for the China mirror |
-| GitHub Releases · desktop | [github.com/yzfly/LightRead/releases/latest](https://github.com/yzfly/LightRead/releases/latest) | Windows, macOS, Linux |
-| GitHub Releases · Android | [Releases tagged `app-v…`](https://github.com/yzfly/LightRead/releases?q=app-v&expanded=true) | Android phones and tablets |
-| GitCode mirror (China) | [gitcode.com/langgpt/LightRead/releases](https://gitcode.com/langgpt/LightRead/releases) | When GitHub is slow; desktop and Android |
-| In-app update | Settings → About → Check for updates | Installed apps; falls back to the GitCode mirror when GitHub is unreachable |
-| Build from source / web | See "Developers" below | Self-hosting the web PWA or development |
+The current desktop and Android updater source checks this repository only, disables the original mirror fallback, and isolates old update caches and pending-install records. Eligible updates require a platform installer and SHA256SUMS. Without an eligible release, no update is offered. Desktop tags use vX.Y.Z; independently published app releases use app-vX.Y.Z.
 
-Pick the file for your device (`x.y.z` is the version):
+> **Previously built packages:** the earlier Windows installer and Android test APK do not include update-source isolation. Editing source does not change installed clients. Avoid original-project updates until you install a rebuilt package containing this change. This documentation update does not announce a binary release.
 
-| Device | File |
-| --- | --- |
-| Windows, Intel / AMD x64 | `LightRead_x.y.z_x64-setup.exe` |
-| Windows, ARM64 | `LightRead_x.y.z_arm64-installer.exe` |
-| macOS, Apple Silicon | `LightRead_x.y.z_aarch64.dmg` |
-| macOS, Intel | `LightRead_x.y.z_x64.dmg` |
-| Ubuntu / Debian | `LightRead_x.y.z_amd64.deb` |
-| Fedora / RHEL | `LightRead-x.y.z-1.x86_64.rpm` |
-| Other Linux | `LightRead_x.y.z_amd64.AppImage` |
-| Android 7.0+, arm64 | `LightRead_app-vx.y.z_android_arm64.apk` |
+This isolation covers update checks and installer downloads; accounts, sync, and other online services have not all been migrated. Changes from the original project are reviewed, merged, and verified before being released here.
 
-Every release includes `SHA256SUMS` for verifying downloads. On macOS, open the DMG and drag LightRead into Applications. If blocked, verify the download came from this repository before using the system's **Open Anyway** option. On Windows, run the installer. On Linux, use your package manager or grant execute permission to the AppImage.
-
-**Android:** the app is still experimental (package `com.yzfly.lightread.debug`); new versions with the same signature install over the old one. Historical builds used different signing keys. If installation conflicts, keep the old app until you have exported and verified a backup outside its private storage, then follow the [migration guide (中文)](docs/installation.md#android实验性).
+**Android test build:** Android 7.0+ arm64, still using package ID com.yzfly.lightread.debug. In-place upgrades require compatible signatures and an increasing version code. Our packages and the original author's packages may use different signatures. Export and verify a library backup outside app storage before resolving installation conflicts. The [original installation guide (中文)](docs/installation.md) covers general operations; its original-author download links are not downloads for this repository.
 
 <details>
 <summary>Developers: build from source</summary>
@@ -160,7 +164,7 @@ Every release includes `SHA256SUMS` for verifying downloads. On macOS, open the 
 The web frontend needs Node.js. Desktop development also needs Rust and the platform prerequisites for Tauri 2.
 
 ```bash
-git clone https://github.com/yzfly/LightRead.git
+git clone https://github.com/Bexori/LightRead.git
 cd LightRead
 npm install
 npm run dev          # Web development
@@ -171,13 +175,17 @@ Build with `npm run build` (frontend) or `npm run tauri build` (desktop). Built 
 
 </details>
 
-## Help make LightRead better
+## Contributing
 
-If LightRead earns a place in your reading routine, **[give it a Star](https://github.com/yzfly/LightRead)**. [Feedback](https://github.com/yzfly/LightRead/issues), pull requests, and suggestions for lawfully available book sources are welcome.
+Report issues and suggestions to [Bexori/LightRead Issues](https://github.com/Bexori/LightRead/issues) and send pull requests to this repository. Include your OS, package version, book format, reproduction steps, and relevant logs. Do not include API keys or other credentials.
 
-<sub>Screenshots show the real app with Chinese UI. Library contents, reading history, and PDF translations are demo fixtures. Sample books and covers were made for this feature tour and are not bundled with the app. [Reproduce the screenshots](docs/screenshots/README.md).</sub>
+Maintainer: **Bexori**. Original author: **江树 / 云中江树**. Thanks to the [original project and its contributors](https://github.com/yzfly/LightRead).
+
+<sub>Feature screenshots are mainly inherited from the original project and include demo books, reading history, and translations. Sample books and covers are not bundled. [Screenshot notes](docs/screenshots/README.md).</sub>
 
 ## License and acknowledgments
+
+This project retains the original AGPL-3.0-or-later license and upstream and third-party copyright notices. Bexori maintains the modifications in this repository. Modified releases should provide access to their corresponding source and identify their changes.
 
 [GNU AGPL v3.0 or later](LICENSE). Third-party components retain their respective licenses.
 
