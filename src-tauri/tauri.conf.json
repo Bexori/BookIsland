@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "BookIsland",
-  "version": "2.13.0",
+  "version": "0.1.0",
   "identifier": "com.yzfly.lightread",
   "build": {
     "frontendDist": "../dist",
@@ -156,7 +156,8 @@
       }
     },
     "android": {
-      "debugApplicationIdSuffix": ".debug"
+      "debugApplicationIdSuffix": ".debug",
+      "versionCode": 2013001
     }
   }
 }
