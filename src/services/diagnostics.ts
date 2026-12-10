@@ -167,6 +167,6 @@ export function consumeCommunityFocus(): boolean {
 }
 
 export async function openFeedback() {
-  const { openDownload } = await import('./updater')
-  await openDownload(feedbackUrl(await diagnosticsEnv()))
+  const { openExternal } = await import('./externalLinks')
+  await openExternal(feedbackUrl(await diagnosticsEnv()))
 }

@@ -85,6 +85,7 @@
           "url": "http://*:*"
         }
       ]
-    }
+    },
+    "core:window:allow-set-title"
   ]
 }

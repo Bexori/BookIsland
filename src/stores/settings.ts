@@ -293,7 +293,7 @@ interface SettingsState {
   /** App 阅读页单手翻页: 轻点整屏都是下一页, 双击呼出工具栏, 右滑 / 下滑上一页; 关掉回到按区域翻页 (services/readerTapZone.ts) */
   oneHandTurn: boolean
   /** AI 助手: 预设 id / 接口地址 / 密钥 / 模型 */
-  /** 匿名使用统计 (设置 → 隐私); 默认开启, 可关闭, 见 services/usageStats.ts */
+  /** 匿名使用统计 (设置 → 关于); 新安装默认关闭, 可关闭, 见 services/usageStats.ts */
   usageStats: boolean
   /** 设置随同步 (WebDAV / 轻阅账号) 带到其他设备; 设备相关项 (存储路径、代理、本机字体等) 不同步 */
   syncSettings: boolean
@@ -407,7 +407,7 @@ const defaults: SettingsState = {
   libraryRoot: '',
   volumeKeyTurn: false,
   oneHandTurn: true,
-  usageStats: true,
+  usageStats: false,
   syncSettings: true,
   syncSecrets: false,
   aiProvider: 'trial',

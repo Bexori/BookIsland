@@ -315,8 +315,8 @@ function toggleAmbientPanel() {
 }
 
 async function showAmbientSources() {
-  const { openDownload } = await import('../services/updater')
-  openDownload(siteUrlForRepoPath('docs/ambient-sources.md'))
+  const { openExternal } = await import('../services/externalLinks')
+  openExternal(siteUrlForRepoPath('docs/ambient-sources.md'))
 }
 const ttsState = ref<'stopped' | 'playing' | 'paused'>(listening.bookId === bookId ? listening.state : 'stopped')
 const ttsVoices = ref<{ name: string; lang: string }[]>([])
@@ -423,8 +423,8 @@ function useTrialAi() {
 }
 
 async function openRegister() {
-  const { openDownload } = await import('../services/updater')
-  openDownload('https://cloud.siliconflow.cn/i/TxUlXG3u')
+  const { openExternal } = await import('../services/externalLinks')
+  openExternal('https://cloud.siliconflow.cn/i/TxUlXG3u')
 }
 
 function clearAi() {

@@ -1,6 +1,6 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "LightRead",
+  "productName": "BookIsland",
   "version": "2.13.0",
   "identifier": "com.yzfly.lightread",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "LightRead 轻阅",
+        "title": "书屿",
         "width": 1180,
         "height": 780,
         "minWidth": 360,
@@ -32,7 +32,7 @@
     "targets": "all",
     "category": "Reference",
     "shortDescription": "开源本地阅读器",
-    "longDescription": "LightRead 轻阅：开源、本地优先的全格式电子书阅读器。支持 EPUB、MOBI、AZW3、FB2、CBZ、PDF、TXT、Markdown，藏书管理与 OPDS 开放书源。",
+    "longDescription": "书屿：基于 LightRead 二次开发的开源阅读与听书工具，支持本地书库、电子书阅读与语音服务配置。",
     "fileAssociations": [
       {
         "ext": ["pdf"],

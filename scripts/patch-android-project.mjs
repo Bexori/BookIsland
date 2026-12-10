@@ -15,7 +15,7 @@
 //  5. Tauri 按 fileAssociations 生成的过滤器只认各格式的标准 MIME; 文件管理器 / 聊天软件对 azw3 等常报
 //     application/octet-stream 或 Kindle 的其他 MIME, 轻阅就不出现在「打开方式」里。这里补一组。
 // 脚本是幂等的。
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -109,6 +109,23 @@ export function patchFilePaths(xml) {
 
 function main() {
   const root = process.argv[2] ?? 'src-tauri/gen/android'
+  // Android chooses the launcher label from the system language.
+  for (const [locale, name] of [['values', 'BookIsland'], ['values-zh', '书屿']]) {
+    const dir = join(root, 'app/src/main/res', locale)
+    mkdirSync(dir, { recursive: true })
+    const file = join(dir, 'strings.xml')
+    let xml
+    try { xml = readFileSync(file, 'utf8') } catch (error) {
+      if (error.code !== 'ENOENT') throw error
+      xml = '<resources>\n</resources>\n'
+    }
+    for (const key of ['app_name', 'main_activity_title']) {
+      const pattern = new RegExp('<string name="' + key + '">[^<]*</string>')
+      const entry = '<string name="' + key + '">' + name + '</string>'
+      xml = pattern.test(xml) ? xml.replace(pattern, entry) : xml.replace('</resources>', '    ' + entry + '\n</resources>')
+    }
+    writeFileSync(file, xml)
+  }
   const manifestPath = join(root, 'app/src/main/AndroidManifest.xml')
   const pathsPath = join(root, 'app/src/main/res/xml/file_paths.xml')
   const manifest = readFileSync(manifestPath, 'utf8')

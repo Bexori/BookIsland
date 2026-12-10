@@ -67,8 +67,8 @@ export default defineConfig({
       }],
     },
     manifest: {
-      name: 'LightRead 轻阅',
-      short_name: '轻阅',
+      name: '书屿',
+      short_name: '书屿',
       description: '开源电子书与 PDF 阅读器 · PDF 对照翻译、点睛阅读、本地书库、书单、阅读记录与听书',
       theme_color: '#1664FF',
       background_color: '#F7F8FA',

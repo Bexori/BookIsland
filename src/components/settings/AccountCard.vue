@@ -214,6 +214,7 @@ const WHAT_SYNCS = ['account.what.progress', 'account.what.notes', 'account.what
 
 <template>
   <div class="account">
+    <p class="muted">{{ t('account.serviceNotice') }}</p>
     <!-- 已登录: 身份卡 -->
     <template v-if="loggedIn">
       <div class="conn-card account-id">

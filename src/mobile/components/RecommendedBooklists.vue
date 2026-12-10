@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { openExternal } from '../../services/externalLinks'
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useLibrary } from '../../stores/library'
@@ -6,7 +7,6 @@ import { useSettings } from '../../stores/settings'
 import { BUNDLED_CURATED, CURATED_LIST_PAGE, fetchCuratedLists } from '../../services/curatedBooklists'
 import { doubanSearchUrl, findMatchingBook, findQuery, yearLabel, type CuratedBook, type CuratedList } from '../../services/booklists'
 import { readerPath } from '../../services/readerRoute'
-import { openDownload } from '../../services/updater'
 import { toast } from '../../services/toast'
 import { t } from '../../i18n'
 
@@ -32,7 +32,7 @@ async function openList(list?: CuratedList) {
   await router.push({ path: '/library', query: { view: 'booklists', ...(list ? { recommended: list.id } : {}) } })
 }
 async function website(url: string) {
-  try { await openDownload(url) } catch (e: any) { toast(t('catalog.loadFailed') + ': ' + (e?.message ?? e), 'error') }
+  try { await openExternal(url) } catch (e: any) { toast(t('catalog.loadFailed') + ': ' + (e?.message ?? e), 'error') }
 }
 function find(book: CuratedBook, original = false) {
   const q = original && book.originalTitle ? findQuery(book.originalTitle, book.originalAuthor ?? '') : findQuery(book.title, book.author)

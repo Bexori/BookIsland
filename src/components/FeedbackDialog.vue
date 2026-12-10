@@ -28,7 +28,7 @@ const draft = reactive<FeedbackDraft>({
   kind: 'bug',
   text: loadDraftText(),
   contact: defaultFeedbackContact(),
-  includeLogs: true,
+  includeLogs: false,
 })
 const busy = ref(false)
 const error = ref('')
@@ -44,7 +44,7 @@ async function submit() {
   error.value = ''
   try {
     await sendFeedback(draft)
-    saveDraftText('')
+    saveDraftText(draft.text)
     toast(t('feedback.sent'), 'success')
     emit('close')
   } catch (e) {
@@ -87,12 +87,7 @@ function close() {
         />
       </label>
 
-      <label class="feedback-field">
-        <span class="feedback-label">{{ t('feedback.contact') }}</span>
-        <input v-model="draft.contact" class="input" type="text" autocomplete="email" :placeholder="t('feedback.contactPlaceholder')" />
-      </label>
-
-      <label class="feedback-logs">
+<label class="feedback-logs">
         <input v-model="draft.includeLogs" type="checkbox" />
         <span>
           {{ t('feedback.includeLogs') }}

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { openExternal } from '../services/externalLinks'
 import { askConfirm, deleteConfirmOptions } from '../services/confirm'
 import { vAutofocus } from '../directives/autofocus'
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
@@ -22,7 +23,6 @@ import {
   searchGithubBooks, isValidRepo, fmtBytes,
   type GithubBookHit,
 } from '../services/githubBooks'
-import { openDownload } from '../services/updater'
 import { searchPhilosophyArchive, type PhilosophyWork } from '../services/philosophyArchive'
 import { buildWendianEpub, fetchWendianBook, searchWendian, type WendianWork } from '../services/wendian'
 import { sanitizeFileName } from '../services/epubWriter'
@@ -134,7 +134,7 @@ async function showArchiveDownloads(book: ArchiveBook) {
 }
 
 function openBookWebsite(url: string) {
-  void openDownload(url).catch(e => toast(t('catalog.loadFailed') + ': ' + (e?.message ?? e), 'error'))
+  void openExternal(url).catch(e => toast(t('catalog.loadFailed') + ': ' + (e?.message ?? e), 'error'))
 }
 const uniSearching = ref(false)
 const uniSearched = ref(false)

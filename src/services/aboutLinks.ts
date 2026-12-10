@@ -73,7 +73,7 @@ function newer(a: string, b: string): boolean {
 interface Candidate { tag: string; assets: Array<{ name: string; url: string; size: number }> }
 
 /** 统一两种来源的 Release 列表; 草稿、预发布与不可信地址丢弃 */
-function normalize(list: unknown, source: ReleaseListSource): Candidate[] {
+function normalize(list: unknown, source: ReleaseListSource, githubBase = GITHUB_DOWNLOAD_BASE): Candidate[] {
   if (!Array.isArray(list)) return []
   const out: Candidate[] = []
   for (const release of list) {
@@ -100,7 +100,7 @@ function normalize(list: unknown, source: ReleaseListSource): Candidate[] {
         tag,
         assets: raw
           .filter(a => typeof a?.name === 'string' && typeof a?.browser_download_url === 'string'
-            && a.browser_download_url.startsWith(GITHUB_DOWNLOAD_BASE))
+            && a.browser_download_url.startsWith(githubBase))
           .map(a => ({ name: a.name, url: a.browser_download_url, size: Number(a.size) || 0 })),
       })
     }
@@ -112,9 +112,9 @@ function normalize(list: unknown, source: ReleaseListSource): Candidate[] {
  * 每个系统取最新一个带它安装包的 Release: Windows / macOS / Linux 只看桌面 tag, Android 两种 tag 都看。
  * 只含 Release 里的安装包 (iOS 不在其中, 见 iosDownload); 一个都没有时为空, 调用方据此换下一个来源。
  */
-export function parsePlatformReleases(list: unknown, source: ReleaseListSource): PlatformDownload[] {
+export function parsePlatformReleases(list: unknown, source: ReleaseListSource, repo?: string): PlatformDownload[] {
   const best = new Map<PlatformId, PlatformDownload>()
-  for (const { tag, assets } of normalize(list, source)) {
+  for (const { tag, assets } of normalize(list, source, repo ? `https://github.com/${repo}/releases/download/` : undefined)) {
     const version = (tag.match(APP_TAG) as RegExpMatchArray)[1]
     for (const platform of PLATFORM_ORDER) {
       if (!APP_PLATFORMS.includes(platform) && !DESKTOP_TAG.test(tag)) continue

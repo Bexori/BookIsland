@@ -1,174 +1,46 @@
 <script setup lang="ts">
-/**
- * 关于页: 各系统安装包 + 微信读者群。桌面与 App 共用 (openDownload / toast 在 App 构建里解析到各自实现)。
- * 数据与规则见 services/aboutLinks.ts。
- */
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { t } from '../../i18n'
-import { isTauri } from '../../storage/types'
-import { MIRROR_RELEASES_URL, RELEASES_URL, copyLink, openDownload } from '../../services/updater'
+import { RELEASES_URL, REPO_URL } from '../../services/updater'
+import { openExternal } from '../../services/externalLinks'
 import { toast } from '../../services/toast'
-import { AUTHOR_WECHAT, detectPlatform, iosDownload, type PackageKind, type PlatformDownload, type PlatformId, type WechatGroup } from '../../services/aboutLinks'
-import { loadCommunity, loadPlatformDownloads } from '../../services/aboutLinksLoad'
-import { SITE_URL } from '../../services/siteLinks'
+import { detectPlatform, type PackageKind, type PlatformDownload } from '../../services/aboutLinks'
+import { loadPlatformDownloads } from '../../services/aboutLinksLoad'
 import { consumeCommunityFocus } from '../../services/diagnostics'
-import { isIosApp } from '../../services/iosShell'
 import DiagnosticsPanel from './DiagnosticsPanel.vue'
-
-const PLATFORM_LABEL: Record<PlatformId, string> = {
-  windows: 'Windows',
-  mac: 'macOS',
-  linux: 'Linux',
-  android: 'Android',
-  ios: 'iOS',
-}
-const PKG_KEY: Record<PackageKind, string> = {
-  installer: 'settings.pkgInstaller',
-  windowsArm64: 'settings.pkgWindowsArm64',
-  appleSilicon: 'settings.pkgAppleSilicon',
-  intel: 'settings.pkgIntel',
-  appimage: 'settings.pkgAppImage',
-  deb: 'settings.pkgDeb',
-  rpm: 'settings.pkgRpm',
-  apk: 'settings.pkgApk',
-  testflight: 'settings.pkgTestflight',
-}
-
-/** iPadOS 的 Safari 与 WKWebView 都自称 Macintosh, 靠多点触控区分 (与官网下载区同一判断) */
-const iPadAsMac = /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1
-const thisPlatform: PlatformId | null = isIosApp() || iPadAsMac ? 'ios' : detectPlatform(navigator.userAgent)
-/** 手机 / 平板上无法用本机扫本机的码, 提示截图后从相册识别 */
-const onPhone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || thisPlatform === 'ios'
-
+const LABEL = { windows: 'Windows', mac: 'macOS', linux: 'Linux', android: 'Android', ios: 'iOS' }
+const PKG_KEY: Record<PackageKind, string> = { installer: 'settings.pkgInstaller', windowsArm64: 'settings.pkgWindowsArm64', appleSilicon: 'settings.pkgAppleSilicon', intel: 'settings.pkgIntel', appimage: 'settings.pkgAppImage', deb: 'settings.pkgDeb', rpm: 'settings.pkgRpm', apk: 'settings.pkgApk', testflight: 'settings.pkgTestflight' }
+const thisPlatform = detectPlatform(navigator.userAgent)
 const downloads = ref<PlatformDownload[]>([])
-const downloadsState = ref<'loading' | 'ready' | 'failed'>('loading')
-const group = ref<WechatGroup | null>(null)
-const wechatId = ref(AUTHOR_WECHAT)
-const groupState = ref<'loading' | 'ready'>('loading')
-const qrBroken = ref(false)
-
-/** 本机排第一, 其余按固定顺序; iOS 的 TestFlight 链接不靠 Release 列表, 取不到 Release 时也显示 */
-const rows = computed(() => {
-  const all = [...downloads.value, iosDownload()]
-  return [...all.filter(d => d.platform === thisPlatform), ...all.filter(d => d.platform !== thisPlatform)]
-})
-
-const expiresText = computed(() => {
-  if (!group.value) return ''
-  const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric' })
-    .formatToParts(new Date(group.value.expiresAt))
-  const pick = (type: string) => parts.find(p => p.type === type)?.value ?? ''
-  return t('settings.communityExpires', { month: pick('month'), day: pick('day') })
-})
-
-const fmtSize = (bytes: number) => (bytes > 0 ? ` · ${Math.max(1, Math.round(bytes / 1048576))} MB` : '')
-
-async function copyWechatId() {
-  if (await copyLink(wechatId.value)) toast(t('settings.communityIdCopied'), 'success')
-  else toast(t('settings.communityCopyFailed', { id: wechatId.value }), 'error')
-}
-
-async function open(url: string) {
-  try {
-    await openDownload(url)
-  } catch {
-    toast(t('update.cannotOpenLink'), 'error')
-  }
-}
-
+const state = ref<'loading' | 'ready' | 'failed'>('loading')
+const rows = computed(() => [...downloads.value.filter(d => d.platform === thisPlatform), ...downloads.value.filter(d => d.platform !== thisPlatform)])
+async function open(url: string) { try { await openExternal(url) } catch { toast(t('update.cannotOpenLink'), 'error') } }
 onMounted(async () => {
-  void loadCommunity()
-    .then(info => {
-      group.value = info.group
-      wechatId.value = info.wechatId
-    })
-    .catch(() => { group.value = null })
-    .finally(() => {
-      groupState.value = 'ready'
-      // 从报错页跳来: 二维码出现后再定位, 否则内容撑开后位置会变
-      if (consumeCommunityFocus()) {
-        void nextTick(() => document.getElementById('about-community-title')?.scrollIntoView({ block: 'start' }))
-      }
-    })
-  try {
-    downloads.value = (await loadPlatformDownloads()).items
-    downloadsState.value = 'ready'
-  } catch {
-    downloadsState.value = 'failed'
-  }
+  if (consumeCommunityFocus()) void nextTick(() => document.getElementById('about-community-title')?.scrollIntoView({ block: 'start' }))
+  try { downloads.value = (await loadPlatformDownloads()).items; state.value = 'ready' } catch { state.value = 'failed' }
 })
 </script>
-
 <template>
   <div class="about-links-block">
     <section class="block" aria-labelledby="about-downloads-title">
       <h3 id="about-downloads-title" class="block-title">{{ t('settings.downloadsTitle') }}</h3>
-      <div v-if="downloadsState === 'loading'" class="rows" aria-busy="true">
-        <div v-for="i in 5" :key="i" class="row"><span class="skeleton sk-name" /><span class="skeleton sk-btn" /></div>
-      </div>
-      <p v-if="downloadsState === 'failed'" class="state">{{ t('settings.downloadsFailed') }}</p>
-      <div v-if="downloadsState !== 'loading'" class="rows">
+      <p v-if="state === 'loading'" class="state">{{ t('common.loading') }}</p>
+      <p v-else-if="state === 'failed'" class="state">{{ t('settings.downloadsFailed') }}</p>
+      <p v-else-if="!rows.length" class="state">{{ t('settings.downloadsEmpty') }}</p>
+      <div v-if="rows.length" class="rows">
         <div v-for="d in rows" :key="d.platform" class="row" :data-platform="d.platform">
-          <div class="row-name">
-            <span class="platform">{{ PLATFORM_LABEL[d.platform] }}</span>
-            <span v-if="d.platform === thisPlatform" class="chip chip-brand">{{ t('settings.downloadsThisDevice') }}</span>
-            <span v-if="d.platform === 'android' || d.platform === 'ios'" class="chip">{{ t('settings.downloadsExperimental') }}</span>
-            <span v-if="d.version" class="version">v{{ d.version }}</span>
-          </div>
-          <div class="row-actions">
-            <button
-              v-for="p in d.packages"
-              :key="p.name"
-              type="button"
-              class="btn btn-sm"
-              :title="p.name"
-              @click="open(p.url)"
-            >{{ t(PKG_KEY[p.kind]) }}<span class="size">{{ fmtSize(p.size) }}</span></button>
-          </div>
+          <div class="row-name"><span class="platform">{{ LABEL[d.platform] }}</span><span v-if="d.platform === thisPlatform" class="chip chip-brand">{{ t('settings.downloadsThisDevice') }}</span><span class="version">v{{ d.version }}</span></div>
+          <div class="row-actions"><button v-for="p in d.packages" :key="p.url" type="button" class="btn btn-sm" @click="open(p.url)">{{ t(PKG_KEY[p.kind]) }}</button></div>
         </div>
       </div>
-      <p class="more-links">
-        <a href="javascript:void 0" @click="open(SITE_URL)">{{ t('settings.website') }}</a>
-        <a href="javascript:void 0" @click="open(RELEASES_URL)">{{ t('settings.downloadsAll') }}</a>
-        <a href="javascript:void 0" @click="open(MIRROR_RELEASES_URL)">{{ t('settings.downloadsMirror') }}</a>
-      </p>
+      <p class="more-links"><a href="javascript:void 0" @click="open(REPO_URL)">{{ t('settings.projectHome') }}</a><a href="javascript:void 0" @click="open(RELEASES_URL)">{{ t('settings.downloadsAll') }}</a></p>
     </section>
-
     <section class="block" aria-labelledby="about-community-title">
-      <h3 id="about-community-title" class="block-title">{{ t('settings.communityTitle') }}</h3>
-      <div class="community">
-        <!-- 过期 / 取不到时不留空框, 只剩文字与「复制微信号」 -->
-        <div v-if="groupState === 'loading' || (group && !qrBroken)" class="qr">
-          <span v-if="groupState === 'loading'" class="skeleton sk-qr" aria-hidden="true" />
-          <img
-            v-else-if="group"
-            :src="group.image"
-            :alt="t('settings.communityQrAlt', { name: group.name })"
-            width="160"
-            height="160"
-            @error="qrBroken = true"
-          />
-        </div>
-        <div class="community-copy">
-          <template v-if="group && !qrBroken">
-            <div class="group-name">{{ group.name }}</div>
-            <p>{{ t('settings.communityDesc') }}</p>
-            <p v-if="onPhone && isTauri()" class="hint">{{ t('settings.communityPhoneHint') }}</p>
-            <p class="hint">{{ expiresText }}</p>
-          </template>
-          <p v-else-if="groupState === 'ready'">{{ t('settings.communityFallback', { id: wechatId }) }}</p>
-          <!-- 加作者微信拉群: 二维码有效时作为另一种方式, 过期时是唯一入口 -->
-          <p v-if="groupState === 'ready'" class="wechat-line">
-            <span v-if="group && !qrBroken">{{ t('settings.communityWechat', { id: wechatId }) }}</span>
-            <button type="button" class="btn btn-sm copy-id" @click="copyWechatId">{{ t('settings.communityCopyId') }}</button>
-          </p>
-        </div>
-      </div>
+      <h3 id="about-community-title" class="block-title">{{ t('settings.diagnosticsTitle') }}</h3>
       <DiagnosticsPanel />
     </section>
   </div>
 </template>
-
 <style scoped>
 .about-links-block {
   display: flex;

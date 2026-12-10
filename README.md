@@ -1,8 +1,8 @@
-# LightRead 轻阅
+# 书屿
 
-基于 [LightRead](https://github.com/yzfly/LightRead) 二次开发的开源阅读器，由 Bexori 维护，主要围绕阅读与听书体验进行调整。
+书屿是一款基于 [LightRead](https://github.com/yzfly/LightRead) 二次开发的开源阅读器，由 Bexori 维护，主要围绕阅读与听书体验进行调整。
 
-[下载版本](https://github.com/Bexori/LightRead/releases) · [反馈问题](https://github.com/Bexori/LightRead/issues) · [使用手册](docs/manual/README.md)
+[下载版本](https://github.com/Bexori/BookIsland/releases) · [反馈问题](https://github.com/Bexori/BookIsland/issues) · [使用手册](docs/manual/README.md)
 
 ## 关于这个项目
 
@@ -22,7 +22,7 @@
 
 ## 下载与使用
 
-请在本仓库的 [Releases](https://github.com/Bexori/LightRead/releases) 页面查看可用版本。若暂时没有适合你设备的安装包，可以从源码运行。
+请在本仓库的 [Releases](https://github.com/Bexori/BookIsland/releases) 页面查看可用版本。若暂时没有适合你设备的安装包，可以从源码运行。
 
 目前主要在 Windows 环境开发，也制作过 Android arm64 测试包。其他平台的构建和使用情况仍需进一步验证。
 
@@ -33,8 +33,8 @@
 ## 从源码运行
 
 ```bash
-git clone https://github.com/Bexori/LightRead.git
-cd LightRead
+git clone https://github.com/Bexori/BookIsland.git
+cd BookIsland
 npm install
 npm run dev
 ```
@@ -49,7 +49,7 @@ npm run tauri dev
 
 ## 反馈与参与
 
-欢迎通过 [Issues](https://github.com/Bexori/LightRead/issues) 提交问题或建议，也欢迎提交 PR。
+欢迎通过 [Issues](https://github.com/Bexori/BookIsland/issues) 提交问题或建议，也欢迎提交 PR。
 
 反馈问题时，尽量附上应用版本、操作系统、书籍格式和复现步骤；提供日志前请移除 API Key 等敏感信息。
 

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import NavigationIcon from './components/NavigationIcon.vue'
 import { pingUsage } from './services/usageStats'
 import { localPack, localTtsAvailable, refreshLocalPack } from './services/localTts'
 import { useRoute, useRouter } from 'vue-router'
@@ -38,6 +39,19 @@ import {
 const settings = useSettings()
 onBeforeUnmount(watchReadingViewport())
 settings.persistOnChange()
+// The visible brand follows the selected UI language.
+watch(() => settings.language, async (_language, _previous, onCleanup) => {
+  const name = t('app.name')
+  document.title = name
+  if (!isTauri() || /Android|iPhone|iPad/i.test(navigator.userAgent)) return
+  let cancelled = false
+  onCleanup(() => { cancelled = true })
+  const { getCurrentWindow } = await import('@tauri-apps/api/window')
+  if (!cancelled && !document.documentElement.classList.contains('lr-stealth')) {
+    await getCurrentWindow().setTitle(name).catch(() => {})
+  }
+}, { immediate: true })
+
 useAppearance()
 const route = useRoute()
 const router = useRouter()
@@ -183,18 +197,18 @@ watch(immersive, (now, before) => {
 })
 
 const allNavs = [
-  { path: '/library', labelKey: 'nav.library', icon: 'M4 3v18M9 3v18M14 4l6 16M3 21h18' },
-  { path: '/papers', labelKey: 'nav.papers', icon: 'M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7' },
-  { path: '/catalogs', labelKey: 'nav.catalogs', icon: 'M4 5h16v15H4zM8 2v6M16 2v6M4 10h16M8 14h8' },
-  { path: '/stats', labelKey: 'nav.stats', icon: 'M4 21V11M10 21V4M16 21V8M22 21H2' },
+  { path: '/library', labelKey: 'nav.library' },
+  { path: '/papers', labelKey: 'nav.papers' },
+  { path: '/catalogs', labelKey: 'nav.catalogs' },
+  { path: '/stats', labelKey: 'nav.stats' },
   // 互传: 手机底部标签栏已有 5 个, 不再挤第 6 个 (手机入口在藏书页「导入」菜单与设置页), 见 docs/device-transfer.md
-  { path: '/transfer', labelKey: 'nav.transfer', desktopOnly: true, icon: 'M4 7h16m-5-4 5 4-5 4M20 17H4m5-4-5 4 5 4' },
+  { path: '/transfer', labelKey: 'nav.transfer', desktopOnly: true },
 ]
 // 互传关闭时隐藏入口 (连同未读角标)
 const navs = computed(() => allNavs.filter(n => n.path !== '/transfer' || settings.features.transfer))
 
 // 设置固定在侧栏左下角, 保持主导航干净
-const settingsNav = { path: '/settings', labelKey: 'nav.settings', icon: 'M9 3h6l1 3 3 1 2 5-2 5-3 1-1 3H9l-1-3-3-1-2-5 2-5 3-1zM16 12a4 4 0 1 0-8 0 4 4 0 0 0 8 0' }
+const settingsNav = { path: '/settings', labelKey: 'nav.settings' }
 </script>
 
 <template>
@@ -203,17 +217,7 @@ const settingsNav = { path: '/settings', labelKey: 'nav.settings', icon: 'M9 3h6
     <div class="shell" :class="{ immersive }">
       <aside v-if="!immersive" class="sidebar">
         <div class="logo" aria-hidden="true">
-          <svg viewBox="0 0 48 48" width="30" height="30">
-            <defs>
-              <linearGradient id="logo-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3B82FF" /><stop offset="1" stop-color="#0F4FE3" /></linearGradient>
-            </defs>
-            <rect width="48" height="48" rx="11" fill="url(#logo-bg)" />
-            <g transform="translate(24 25.6) scale(1.5) translate(-12 -12.4)">
-              <path d="M11.25 6.2C9.3 4.9 6.6 4.4 3 4.6v13.9c3.5-.2 6.2.3 8.25 1.6z" fill="#fff" />
-              <path d="M12.75 6.2c1.95-1.3 4.65-1.8 8.25-1.6v13.9c-3.5-.2-6.2.3-8.25 1.6z" fill="#fff" fill-opacity=".78" />
-            </g>
-            <path d="M37 7.2c0 2.6.9 3.5 3.5 3.5-2.6 0-3.5.9-3.5 3.5 0-2.6-.9-3.5-3.5-3.5 2.6 0 3.5-.9 3.5-3.5z" fill="#FFC53D" />
-          </svg>
+          <img class="brand-logo" src="/icon-192.png" width="30" height="30" alt="" />
           <span class="logo-text">{{ t('app.name') }}</span>
         </div>
         <nav class="nav" :aria-label="t('nav.mainAria')">
@@ -225,9 +229,7 @@ const settingsNav = { path: '/settings', labelKey: 'nav.settings', icon: 'M9 3h6
             :class="{ 'nav-desktop-only': 'desktopOnly' in n && n.desktopOnly }"
             :title="t(n.labelKey)"
           >
-            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-              <path :d="n.icon" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
+            <NavigationIcon :path="n.path" />
             <span class="nav-label">{{ t(n.labelKey) }}</span>
             <span
               v-if="n.path === '/transfer' && transferState.unread"
@@ -239,9 +241,7 @@ const settingsNav = { path: '/settings', labelKey: 'nav.settings', icon: 'M9 3h6
         <div class="sidebar-bottom">
           <router-link :to="settingsNav.path" class="nav-item sidebar-settings" :title="t(settingsNav.labelKey)">
             <span class="sidebar-settings-icon">
-              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-                <path :d="settingsNav.icon" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
-              </svg>
+              <NavigationIcon :path="settingsNav.path" />
               <!-- 手机底部标签栏没有更新按钮: 在「设置」图标上挂一个小圆点提示 -->
               <span v-if="showSidebarUpdate" class="sidebar-settings-badge" aria-hidden="true" />
             </span>
@@ -344,7 +344,9 @@ const settingsNav = { path: '/settings', labelKey: 'nav.settings', icon: 'M9 3h6
   padding: 0 8px;
   margin-bottom: 14px;
 }
-.logo svg {
+.logo .brand-logo {
+  display: block;
+  object-fit: contain;
   flex-shrink: 0;
 }
 .logo-text {

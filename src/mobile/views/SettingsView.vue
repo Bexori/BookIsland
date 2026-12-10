@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { SITE_PRIVACY_URL } from '../../services/siteLinks'
+import { openExternal } from '../../services/externalLinks'
 import { isIosApp } from '../../services/iosShell'
 import { askConfirm } from '../../services/confirm.ts'
 import AppSelect from '../../components/AppSelect.vue'
@@ -28,7 +30,7 @@ import { toast } from '../../services/toast.ts'
 import { errorText, redactUrls } from '../../services/errorText.ts'
 import {
   CURRENT_VERSION, RELEASES_URL, REPO_URL, ISSUES_URL,
-  checkUpdate, pickDownloads, openDownload, canInAppInstall,
+  checkUpdate, pickDownloads, canInAppInstall,
   downloadInstaller, installWithPrompt, downloadErrorMessage, openInstallPermission, installPermissionGranted, copyLink,
   type UpdateInfo, type DownloadOption,
 } from '../../services/updater.ts'
@@ -145,7 +147,7 @@ function cancelDavEdit() {
 
 async function openExternalUrl(url: string) {
   try {
-    await openDownload(url)
+    await openExternal(url)
   } catch {
     toast(t('update.cannotOpenLink'), 'error')
   }
@@ -728,7 +730,7 @@ const fmtSize = (bytes: number) => `${(bytes / 1048576).toFixed(0)} MB`
 
 async function download(url: string) {
   try {
-    await openDownload(url)
+    await openExternal(url)
     return true
   } catch {
     toast(t('update.cannotOpenLink'), 'error')
@@ -1047,7 +1049,7 @@ const APPEARANCE_OPTIONS = [
       <div class="pl-group">
         <button type="button" class="pl-row" @click="openPhonePage('about')">
           <img class="pl-app-icon" src="/icon-192.png" alt="" />
-          <span class="pl-text"><span class="pl-title">LightRead 轻阅</span><span class="pl-desc">{{ !isTauri() ? t('settings.webVersion') : isIos ? t('settings.iosVersion') : isAndroid ? t('settings.androidVersion') : t('settings.desktopVersion') }} · v{{ CURRENT_VERSION }}</span></span>
+          <span class="pl-text"><span class="pl-title">{{ t('app.name') }}</span><span class="pl-desc">{{ !isTauri() ? t('settings.webVersion') : isIos ? t('settings.iosVersion') : isAndroid ? t('settings.androidVersion') : t('settings.desktopVersion') }} · v{{ CURRENT_VERSION }}</span></span>
           <span v-if="updateInfo?.hasUpdate" class="pl-badge">{{ t('update.newVersion') }}</span>
           <span v-else class="pl-value">{{ t('update.check') }}</span><svg class="pl-chev" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m9 6 6 6-6 6"/></svg>
         </button>
@@ -1615,10 +1617,10 @@ const APPEARANCE_OPTIONS = [
       <h2 id="settings-about-heading" tabindex="-1">{{ t('settings.about') }}</h2>
 
       <div class="app-identity">
-        <img class="app-icon" src="/icon-192.png" alt="LightRead" />
+        <img class="app-icon" src="/icon-192.png" :alt="t('app.name')" />
         <div class="app-meta">
           <div class="app-name">
-            LightRead 轻阅
+            {{ t('app.name') }}
             <span class="version-chip">v{{ CURRENT_VERSION }}</span>
             <span class="env-chip">{{ !isTauri() ? t('settings.webVersion') : isIos ? t('settings.iosVersion') : isAndroid ? t('settings.androidVersion') : t('settings.desktopVersion') }}</span>
           </div>
@@ -1721,7 +1723,13 @@ const APPEARANCE_OPTIONS = [
           <a href="javascript:void 0" @click="download(RELEASES_URL)">{{ t('settings.releasesLink') }}</a>
         </p>
         <p class="muted">
-          {{ t('settings.author') }}: 云中江树 ({{ t('settings.wechat') }}: 云中江树) · {{ t('settings.license') }}: GNU AGPL v3.0+
+          {{ t('settings.maintainer') }}: Bexori · {{ t('settings.license') }}: GNU AGPL v3.0+
+        </p>
+        <p class="muted">{{ t('settings.upstream') }}: <a href="javascript:void 0" @click="download('https://github.com/yzfly/LightRead')">LightRead · 江树 / 云中江树</a></p>
+        <p class="muted">{{ t('settings.manualOrigin') }}</p>
+        <label class="muted"><input v-model="settings.usageStats" type="checkbox" /> {{ t('settings.usageStatsLabel') }}</label>
+        <p class="muted">{{ t('settings.usageStatsNotice') }}</p>
+        <p class="muted">{{ t('settings.privacySummary') }} <a href="javascript:void 0" @click="download(SITE_PRIVACY_URL)">{{ t('settings.privacy') }}</a>
         </p>
       </div>
     </section>

@@ -2,7 +2,7 @@
 
 <img src="public/favicon.svg" width="76" alt="LightRead logo" />
 
-# LightRead · Bexori Open Source Edition
+# BookIsland
 
 **Turn your reading list into time well spent.**
 
@@ -10,11 +10,11 @@ EPUB / PDF / MOBI / AZW3 / TXT and more · Key-idea highlighting · Many reading
 
 [中文](README.md) · English
 
-[![Latest release](https://img.shields.io/github/v/release/Bexori/LightRead?display_name=tag&sort=semver)](https://github.com/Bexori/LightRead/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/Bexori/LightRead/total)](https://github.com/Bexori/LightRead/releases)
+[![Latest release](https://img.shields.io/github/v/release/Bexori/BookIsland?display_name=tag&sort=semver)](https://github.com/Bexori/BookIsland/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/Bexori/BookIsland/total)](https://github.com/Bexori/BookIsland/releases)
 [![License: AGPL v3+](https://img.shields.io/badge/License-AGPL_v3%2B-blue.svg)](LICENSE)
 
-**[Repository](https://github.com/Bexori/LightRead)** · **[Downloads and releases](https://github.com/Bexori/LightRead/releases)** · [Feedback](https://github.com/Bexori/LightRead/issues) · [User guide (中文)](docs/manual/README.md) · [Original project](https://github.com/yzfly/LightRead)
+**[Repository](https://github.com/Bexori/BookIsland)** · **[Downloads and releases](https://github.com/Bexori/BookIsland/releases)** · [Feedback](https://github.com/Bexori/BookIsland/issues) · [User guide (中文)](docs/manual/README.md) · [Original project](https://github.com/yzfly/LightRead)
 
 Current focus: Windows · Android arm64 testing · Web development
 
@@ -26,7 +26,7 @@ Free, open source, no ads. Local reading needs no account or internet connection
 
 ## Purpose and origin
 
-LightRead is an open-source reading and listening project independently maintained by **Bexori**, focused on local libraries, uninterrupted listening across pages, restoring the spoken position, and bring-your-own-API speech services. It currently retains the LightRead name. Source, issues, and releases are maintained at [Bexori/LightRead](https://github.com/Bexori/LightRead).
+BookIsland is an open-source reading and listening project independently maintained by **Bexori**, focused on local libraries, uninterrupted listening across pages, restoring the spoken position, and bring-your-own-API speech services. The Chinese name is 书屿. Source, issues, and releases are maintained at [Bexori/BookIsland](https://github.com/Bexori/BookIsland).
 
 This project is derived from [yzfly/LightRead](https://github.com/yzfly/LightRead), created by **江树 / 云中江树**. The reading engine, library, PDF tools, sync, and other core capabilities come from the original project. Original attribution, the license, and third-party acknowledgments are retained. This repository is maintained independently and is not an official release from the original author.
 
@@ -148,7 +148,7 @@ Local data stays on your device by default. Online sources, speech, AI, and sync
 
 ## Downloads and installation
 
-**Get packages only from [Bexori/LightRead Releases](https://github.com/Bexori/LightRead/releases).** If there is no release for your platform, build this repository from source. Packages from the original author's website, GitCode, or repository do not contain these modifications.
+**Get packages only from [Bexori/BookIsland Releases](https://github.com/Bexori/BookIsland/releases).** If there is no release for your platform, build this repository from source. Packages from the original author's website, GitCode, or repository do not contain these modifications.
 
 The current desktop and Android updater source checks this repository only, disables the original mirror fallback, and isolates old update caches and pending-install records. Eligible updates require a platform installer and SHA256SUMS. Without an eligible release, no update is offered. Desktop tags use vX.Y.Z; independently published app releases use app-vX.Y.Z.
 
@@ -164,8 +164,8 @@ This isolation covers update checks and installer downloads; accounts, sync, and
 The web frontend needs Node.js. Desktop development also needs Rust and the platform prerequisites for Tauri 2.
 
 ```bash
-git clone https://github.com/Bexori/LightRead.git
-cd LightRead
+git clone https://github.com/Bexori/BookIsland.git
+cd BookIsland
 npm install
 npm run dev          # Web development
 npm run tauri dev    # Desktop development
@@ -177,7 +177,7 @@ Build with `npm run build` (frontend) or `npm run tauri build` (desktop). Built 
 
 ## Contributing
 
-Report issues and suggestions to [Bexori/LightRead Issues](https://github.com/Bexori/LightRead/issues) and send pull requests to this repository. Include your OS, package version, book format, reproduction steps, and relevant logs. Do not include API keys or other credentials.
+Report issues and suggestions to [Bexori/BookIsland Issues](https://github.com/Bexori/BookIsland/issues) and send pull requests to this repository. Include your OS, package version, book format, reproduction steps, and relevant logs. Do not include API keys or other credentials.
 
 Maintainer: **Bexori**. Original author: **江树 / 云中江树**. Thanks to the [original project and its contributors](https://github.com/yzfly/LightRead).
 

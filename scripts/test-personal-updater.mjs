@@ -22,7 +22,7 @@ const hook=registerHooks({resolve(s,c,next){
 }})
 const updaters=await Promise.all(urls.map(u=>import(u)))
 after(()=>hook.deregister())
-const base='https://github.com/Bexori/LightRead/releases'
+const base='https://github.com/Bexori/BookIsland/releases'
 const old='https://github.com/yzfly/LightRead/releases'
 const mirror='https://gitcode.com/langgpt/LightRead/releases'
 beforeEach(()=>{
@@ -43,7 +43,7 @@ for(const [index,u]of updaters.entries()){
  test(label+': no published release returns no update without contacting upstream',async()=>{
   const info=await u.checkUpdate(true)
   assert.equal(info.hasUpdate,false);assert.deepEqual(info.assets,[])
-  assert.ok(calls.length>0);assert.ok(calls.every(x=>x.startsWith('https://api.github.com/repos/Bexori/LightRead/')))
+  assert.ok(calls.length>0);assert.ok(calls.every(x=>x.startsWith('https://api.github.com/repos/Bexori/BookIsland/')))
  })
  test(label+': valid personal release is offered with a personal page URL',async()=>{
   fetcher=async()=>new Response(JSON.stringify(index?[release]:release))
@@ -63,7 +63,7 @@ for(const [index,u]of updaters.entries()){
   fetcher=async()=>{throw new Error('offline')}
   await assert.rejects(u.checkUpdate(true),/offline/)
   assert.equal(calls.length,2)
-  assert.ok(calls.every(x=>x.includes('/Bexori/LightRead/')))
+  assert.ok(calls.every(x=>x.includes('/Bexori/BookIsland/')))
  })
  test(label+': old author and mirror download links are rejected before network access',async()=>{
   for(const foreign of [old,mirror,'https://example.com/releases']){

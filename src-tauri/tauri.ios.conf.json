@@ -4,7 +4,7 @@
   "app": {
     "windows": [
       {
-        "title": "LightRead 轻阅",
+        "title": "书屿",
         "transparent": false
       }
     ]

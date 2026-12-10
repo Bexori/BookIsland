@@ -49,7 +49,7 @@ test('ring buffer keeps the newest entries', () => {
 
 test('feedback link carries version only and bundle name is stable', () => {
   const url = new URL(feedbackUrl({ version: '2.7.1', platform: 'Windows App', userAgent: 'secret-ua', webview: '156' }))
-  assert.equal(url.pathname, '/yzfly/LightRead/issues/new')
+  assert.equal(url.pathname, '/Bexori/BookIsland/issues/new')
   assert.equal(url.searchParams.get('template'), 'bug-report.yml')
   assert.equal(url.searchParams.get('version'), '2.7.1 · Windows App · WebView 156')
   assert.ok(!url.href.includes('secret-ua'))

@@ -1,20 +1,18 @@
-// 应用内官网链接与站点构建的路径一致 (src/services/siteLinks.ts ↔ scripts/build-site.mjs)
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-
-const src = readFileSync(new URL('../src/services/siteLinks.ts', import.meta.url), 'utf8')
-const build = readFileSync(new URL('./build-site.mjs', import.meta.url), 'utf8')
-
-test('每个应用内映射都对应 build-site.mjs 生成的页面', () => {
-  const app = [...src.matchAll(/'(docs\/[^']+\.md)': '([^']*)'/g)].map(m => [m[1], m[2]])
-  const site = new Map([...build.matchAll(/src: '([^']+)', out: '([^']+)'/g)].map(m => [m[1], m[2].replace(/index\.html$/, '')]))
-  assert.ok(app.length >= 10)
-  assert.equal(app.length, site.size)
-  for (const [repo, page] of app) assert.equal(site.get(repo), page, repo)
+import { existsSync } from 'node:fs'
+import { SITE_URL, SITE_PRIVACY_URL, SITE_MANUAL_URL, SITE_DOWNLOAD_SECTION, siteUrlForRepoPath } from '../src/services/siteLinks.ts'
+test('project links and documentation use the personal repository', () => {
+  assert.equal(SITE_URL, 'https://github.com/Bexori/BookIsland')
+  assert.equal(SITE_DOWNLOAD_SECTION, SITE_URL + '/releases')
+  assert.equal(siteUrlForRepoPath('docs/manual/README.md'), SITE_MANUAL_URL)
+  assert.equal(siteUrlForRepoPath('README.md#download'), SITE_URL + '/blob/main/README.md#download')
+  assert.equal(siteUrlForRepoPath('docs/ambient-sources.md#sources'), SITE_URL + '/blob/main/docs/ambient-sources.md#sources')
 })
-
-test('站点地址一致', () => {
-  assert.match(src, /SITE_URL = 'https:\/\/code\.jiangshu\.ai\/LightRead\/'/)
-  assert.match(build, /SITE = 'https:\/\/code\.jiangshu\.ai\/LightRead\/'/)
+test('privacy points to this fork and exists locally', () => {
+  assert.equal(siteUrlForRepoPath('docs/privacy.md'), SITE_PRIVACY_URL)
+  assert.ok(existsSync(new URL('../docs/bookisland-privacy.md', import.meta.url)))
+})
+test('documentation paths cannot escape the repository', () => {
+  for (const p of ['../secret', 'https://evil.example/file', 'docs/../secret']) assert.throws(() => siteUrlForRepoPath(p))
 })

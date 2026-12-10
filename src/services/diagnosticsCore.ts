@@ -89,7 +89,7 @@ export interface DiagnosticsEnv {
 }
 
 /** GitHub 新建 issue 链接: 预填环境, 日志文件由用户在页面上拖入 */
-export function feedbackUrl(env: DiagnosticsEnv, repo = 'https://github.com/yzfly/LightRead'): string {
+export function feedbackUrl(env: DiagnosticsEnv, repo = 'https://github.com/Bexori/BookIsland'): string {
   const params = new URLSearchParams({
     template: 'bug-report.yml',
     version: `${env.version} · ${env.platform}${env.webview ? ` · WebView ${env.webview}` : ''}`,

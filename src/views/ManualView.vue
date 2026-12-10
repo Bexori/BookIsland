@@ -14,7 +14,7 @@ const route = useRoute()
 const router = useRouter()
 
 const loaders = import.meta.glob('../../docs/manual/*.md', { query: '?raw', import: 'default' }) as Record<string, () => Promise<string>>
-const REPO = 'https://github.com/yzfly/LightRead/blob/main/'
+const REPO = 'https://github.com/Bexori/BookIsland/blob/main/'
 
 /** 手册章节: 文件名 → 标题 (取文档首个 # 标题, 未加载前用文件名) */
 const files = Object.keys(loaders)
@@ -91,8 +91,8 @@ function openOnWeb() {
 const chapters = computed(() => files.map(f => ({ file: f, title: titles.value[f] ?? f.replace(/\.md$/, '') })))
 
 async function openExternal(url: string) {
-  const { openDownload } = await import('../services/updater')
-  openDownload(url)
+  const { openExternal } = await import('../services/externalLinks')
+  openExternal(url)
 }
 
 /** 拦截正文里的链接: 手册内跳转 / 仓库文档 / 外链 */
