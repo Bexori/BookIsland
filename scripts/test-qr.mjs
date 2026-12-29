@@ -128,8 +128,8 @@ test('版本随长度增长, 容量边界与标准表一致', () => {
 
 test('UTF-8: 中文按 3 字节计入容量', () => {
   // M 级版本 1 容量 14 字节: 4 个汉字 = 12 字节, 5 个汉字 = 15 字节
-  assert.equal(versionOf(encodeQr('轻阅互传')), 1)
-  assert.equal(versionOf(encodeQr('轻阅互传码')), 2)
+  assert.equal(versionOf(encodeQr('书屿互传')), 1)
+  assert.equal(versionOf(encodeQr('书屿互传码')), 2)
 })
 
 test('超过版本 40 容量时报错', () => {
@@ -144,7 +144,7 @@ test('功能图形、格式信息 (BCH)、版本信息 (v≥7) 正确', () => {
     'a',
     'https://sync.jiangshu.ai/d/123456',
     'https://example.com/#/transfer?code=123456',
-    '轻阅 LightRead 互传 😀',
+    '书屿 LightRead 互传 😀',
     pat(150),
     pat(300),
     pat(1000),
@@ -167,10 +167,10 @@ const REFERENCE = [
   ['https://example.com/#/transfer?code=123456', 'M', 29, 3, 'c64e170e0329082314510fd51a1707c98e418e51ca0d53b28c931b066af9eecb'],
   ['https://example.com/#/transfer?code=123456', 'Q', 33, 4, 'c08a5fb2a7ac5b0bc49ba0ec495d551d50693c0160e4ca972250c8d88b6f2b54'],
   ['https://example.com/#/transfer?code=123456', 'H', 37, 2, 'a91bf3883d024f3ebdd3d521b3d8f13b85214838979474e22b0c80f54427522c'],
-  ['轻阅 LightRead 互传', 'L', 25, 5, 'e9fa0a5e1e10276db6d9b71eb7611562f6a624a1d1b068242195eb342500870a'],
-  ['轻阅 LightRead 互传', 'M', 25, 2, '112acff38c1db684f98f95c2b31b3eb4494be651dd8ef805b3130946ee99085a'],
-  ['轻阅 LightRead 互传', 'Q', 29, 0, '0bdf80fd0068a530be25fcfdb67e22582d14789aaf9dfcdadafc073cc3df5ba4'],
-  ['轻阅 LightRead 互传', 'H', 29, 3, '01781d280d61c2f70530857463d64d6052dedfe3e1f13e9a44ca16183f8a6fcf'],
+  ['书屿 LightRead 互传', 'L', 25, 5, 'e9fa0a5e1e10276db6d9b71eb7611562f6a624a1d1b068242195eb342500870a'],
+  ['书屿 LightRead 互传', 'M', 25, 2, '112acff38c1db684f98f95c2b31b3eb4494be651dd8ef805b3130946ee99085a'],
+  ['书屿 LightRead 互传', 'Q', 29, 0, '0bdf80fd0068a530be25fcfdb67e22582d14789aaf9dfcdadafc073cc3df5ba4'],
+  ['书屿 LightRead 互传', 'H', 29, 3, '01781d280d61c2f70530857463d64d6052dedfe3e1f13e9a44ca16183f8a6fcf'],
   ['😀 emoji ✓ é ü ß', 'Q', 29, 0, '993e3861ae8bf1ba526e9973bc06010f2bc07a83327e58eb530a1851bf4cafe7'],
   ['😀 emoji ✓ é ü ß', 'H', 29, 5, 'e87a7ee32e2de769da8ed459189294e3a2b5f1db10b52705f101fdbec9cc6d3f'],
 ]

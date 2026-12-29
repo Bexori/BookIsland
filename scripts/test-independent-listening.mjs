@@ -12,6 +12,7 @@ const modules = {
       constructor(cb) { this.cb=cb; this.plays=[]; this.disposed=0; this.paused=0; e.players.push(this) }
       play(feed) { this.plays.push(feed) } pause() { this.paused++ } resume() { this.resumed=true }
       invalidate() { this.invalidated=true } dispose() { this.disposed++ }
+      takeListeningSeconds() { return 0 }
       async fadeOut() { return 'done' }
     }`),
   './listenBookSource': stub("export const openListenBook=id=>globalThis.__sessionTest.opens.get(id)()"),

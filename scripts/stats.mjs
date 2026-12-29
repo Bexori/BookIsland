@@ -1,14 +1,15 @@
 #!/usr/bin/env node
-// 轻阅匿名使用统计 (终端版): npm run stats [-- --days 90] [-- --json]
-// 令牌: ~/.config/lightread/stats-admin-token (或环境变量 LIGHTREAD_STATS_TOKEN)
-// 接口: GET <api>/v1/admin/stats?days=N, api 默认 https://sync.jiangshu.ai (LIGHTREAD_STATS_API 可覆盖)
+// 书屿匿名使用统计 (终端版): npm run stats [-- --days 90] [-- --json]
+// 令牌: ~/.config/bookisland/stats-admin-token (或环境变量 BOOKISLAND_STATS_TOKEN)
+// 接口: GET <api>/v1/admin/stats?days=N, api 默认 https://sync.jiangshu.ai (BOOKISLAND_STATS_API 可覆盖)
 // 网页版统计页: https://sync.jiangshu.ai/admin
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-const TOKEN_FILE = join(homedir(), '.config/lightread/stats-admin-token')
-const API = (process.env.LIGHTREAD_STATS_API || 'https://sync.jiangshu.ai').replace(/\/+$/, '')
+const TOKEN_FILE = join(homedir(), '.config/bookisland/stats-admin-token')
+const API = (process.env.BOOKISLAND_STATS_API || '').replace(/\/+$/, '')
+if (!API || new URL(API).hostname.endsWith('jiangshu.ai')) throw new Error('Configure your own BookIsland service URL first. Original-project service is disabled.')
 
 function parseArgs(argv) {
   const out = { days: 30, json: false }
@@ -33,7 +34,7 @@ function fatal(msg) {
 }
 
 async function readToken() {
-  if (process.env.LIGHTREAD_STATS_TOKEN) return process.env.LIGHTREAD_STATS_TOKEN.trim()
+  if (process.env.BOOKISLAND_STATS_TOKEN) return process.env.BOOKISLAND_STATS_TOKEN.trim()
   try {
     return (await readFile(TOKEN_FILE, 'utf8')).trim()
   } catch {
@@ -86,7 +87,7 @@ function split(list, label) {
 function print(s) {
   const { totals: t, active: a, retention: r } = s
   const out = []
-  out.push(bold(`轻阅使用统计 · 截至 ${s.today}（北京时间）`))
+  out.push(bold(`书屿使用统计 · 截至 ${s.today}（北京时间）`))
   out.push('')
   out.push(
     table(

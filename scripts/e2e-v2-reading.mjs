@@ -9,8 +9,8 @@ await mkdir(out, { recursive: true })
 const browser = await chromium.launch()
 const ctx = await browser.newContext({ viewport: { width: 392, height: 850 }, hasTouch: true, isMobile: true, locale: 'zh-CN', reducedMotion: 'reduce', serviceWorkers: 'block' })
 await ctx.addInitScript(() => {
-  localStorage.setItem('lightread-language', 'zh')
-  if (!localStorage.getItem('lightread-settings')) localStorage.setItem('lightread-settings', JSON.stringify({ version: 14, ttsEngine: 'system', language: 'zh' }))
+  localStorage.setItem('bookisland-language', 'zh')
+  if (!localStorage.getItem('bookisland-settings')) localStorage.setItem('bookisland-settings', JSON.stringify({ version: 14, ttsEngine: 'system', language: 'zh' }))
   const speech = { current: null, queue: [], spoken: [], paused: false, fail: false,
     getVoices: () => [{ name: 'QA Chinese', lang: 'zh-CN', default: true }],
     addEventListener() {}, removeEventListener() {},
@@ -108,7 +108,7 @@ try {
     assert.equal((await settings()).dianjing.level, 'basic')
     await details(); await p.getByRole('button',{name:'智能',exact:true}).click()
     await p.getByRole('button',{name:'仅本书开启',exact:true}).click()
-    await p.waitForFunction(() => JSON.parse(localStorage.getItem('lightread-settings')).dianjing.level === 'smart')
+    await p.waitForFunction(() => JSON.parse(localStorage.getItem('bookisland-settings')).dianjing.level === 'smart')
     await waitHighlight('lr-dj-'); assert.ok(aiCalls > 0)
     await details(); await p.screenshot({path:out+'/dianjing-smart.png', animations:'disabled'}); await auditPanel('.rm-panel','smart')
   })
@@ -116,7 +116,7 @@ try {
     await details()
     const slider = p.locator('.dj-density input[type=range]')
     await slider.fill('63'); await slider.dispatchEvent('input')
-    await p.waitForFunction(() => JSON.parse(localStorage.getItem('lightread-settings')).dianjing.densityFine?.value === 63)
+    await p.waitForFunction(() => JSON.parse(localStorage.getItem('bookisland-settings')).dianjing.densityFine?.value === 63)
     await p.getByRole('button', {name:'基础',exact:true}).click()
     assert.equal(await slider.inputValue(), '63')
     await p.getByRole('button', {name:'智能',exact:true}).click()

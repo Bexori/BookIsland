@@ -10,9 +10,9 @@ import bundledIndexJson from '../data/booklists/index.json'
 const bundledFiles = import.meta.glob('../data/booklists/*.json', { eager: true, import: 'default' }) as Record<string, unknown>
 
 /** 书单目录 (仓库网页, 「推荐书单」按钮打开它) */
-export const CURATED_LIST_PAGE = 'https://github.com/yzfly/LightRead/tree/main/src/data/booklists'
-const CURATED_RAW_BASE = 'https://raw.githubusercontent.com/yzfly/LightRead/main/src/data/booklists/'
-const CACHE_KEY = 'lightread-curated-booklists'
+export const CURATED_LIST_PAGE = 'https://github.com/Bexori/BookIsland/tree/main/src/data/booklists'
+const CURATED_RAW_BASE = 'https://raw.githubusercontent.com/Bexori/BookIsland/main/src/data/booklists/'
+const CACHE_KEY = 'bookisland-curated-booklists'
 const CACHE_TTL = 24 * 60 * 60 * 1000
 
 export interface CuratedCollection {

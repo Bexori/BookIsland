@@ -8,13 +8,13 @@
  */
 import { mostlyChinese, resolveTarget, type TranslateLang, type TranslateTarget } from './translateCore.ts'
 
-/** 正文里由轻阅插入、不属于原书的元素 (双语译文等) */
+/** 正文里由书屿插入、不属于原书的元素 (双语译文等) */
 export const INERT_ATTR = 'data-lr-inert'
 export const BILINGUAL_CLASS = 'lr-bilingual'
 /** 往后预翻几段 (含当前可见的第一段): 本机模型一段几秒, 读完一屏前大致能跟上 */
 export const BILINGUAL_AHEAD = 8
 
-/** 节点本身或祖先是否为轻阅插入的元素 (遍历正文时据此跳过) */
+/** 节点本身或祖先是否为书屿插入的元素 (遍历正文时据此跳过) */
 export function isInertNode(node: { nodeType: number; parentElement?: unknown } | null | undefined): boolean {
   let cur = (node?.nodeType === 1 ? node : node?.parentElement) as { hasAttribute?(n: string): boolean; parentElement?: unknown } | null | undefined
   for (let depth = 0; cur && depth < 64; depth++) {

@@ -111,7 +111,7 @@ pub async fn fetch_to_file(
   let request = client
     .get(url)
     .header(reqwest::header::ACCEPT, "application/octet-stream")
-    .header(reqwest::header::USER_AGENT, "LightRead-Updater");
+    .header(reqwest::header::USER_AGENT, "BookIsland-Updater");
   // 跟随重定向直到拿到响应头, 整体不超过 connect
   let mut res = tokio::time::timeout(connect, request.send())
     .await
@@ -253,14 +253,14 @@ mod tests {
   }
 
   fn tmp_dir(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("lightread-update-test-{tag}-{}", uuid::Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!("bookisland-update-test-{tag}-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&dir).unwrap();
     dir
   }
 
   #[test]
   fn names_are_plain_files() {
-    assert_eq!(safe_name("LightRead_v1.14.0_android_arm64.apk"), Some("LightRead_v1.14.0_android_arm64.apk"));
+    assert_eq!(safe_name("BookIsland_v1.14.0_android_arm64.apk"), Some("BookIsland_v1.14.0_android_arm64.apk"));
     for bad in ["", "../x.apk", "a/b.apk", "a\\b.apk", ".hidden", "x.apk.part", "a:b", "a b.apk"] {
       assert_eq!(safe_name(bad), None, "{bad}");
     }

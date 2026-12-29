@@ -562,7 +562,18 @@ pub async fn backup_extract<R: tauri::Runtime>(app: tauri::AppHandle<R>, src: St
   .map_err(|e| format!("file: {e}"))?
 }
 
-/// 读包内一项的字节 (封面这类小文件)
+/// Hash a legacy archive entry without moving its bytes through the WebView.
+#[tauri::command]
+pub async fn backup_entry_fingerprint(src: String, path: String) -> Result<String, String> {
+  tauri::async_runtime::spawn_blocking(move || {
+    let mut file = open_archive(&src)?;
+    let entries = read_central(&mut file)?;
+    let entry = entries.iter().find(|entry| entry.name == path).ok_or("missing entry")?;
+    let (_, sha) = copy_entry(&mut file, entry, &mut std::io::sink())?;
+    Ok(sha)
+  }).await.map_err(|e| format!("task: {e}"))?
+}
+
 #[tauri::command]
 pub async fn backup_read_entry(src: String, path: String) -> Result<tauri::ipc::Response, String> {
   tauri::async_runtime::spawn_blocking(move || {

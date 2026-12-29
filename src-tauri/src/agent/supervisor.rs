@@ -471,7 +471,7 @@ mod tests {
 
   fn temp_root(label: &str) -> PathBuf {
     let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
-    let path = std::env::temp_dir().join(format!("lightread-supervisor-{label}-{nonce}"));
+    let path = std::env::temp_dir().join(format!("bookisland-supervisor-{label}-{nonce}"));
     fs::create_dir_all(&path).unwrap();
     path
   }

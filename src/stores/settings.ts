@@ -1,3 +1,4 @@
+import { migrateBackupConnections, type DriveConnection } from '../services/cloudBackupCore.ts'
 import { normalizeFocusLines, normalizeLyricAnchor } from '../services/readingModes/lyric.ts'
 import { defineStore } from 'pinia'
 import type { CloudTtsProfile } from '../services/cloudTtsProfiles'
@@ -12,6 +13,8 @@ import type { TranslateTarget } from '../services/translateCore.ts'
 import { BASIC_MARK_DEFAULT, migrateLevel, normalizeLevel, savedBasicMark, type BasicMark, type DjLevel } from '../services/dianjing/level.ts'
 
 export interface ReaderPrefs {
+  fontWeight?: number
+  paragraphSpacing?: number
   fontSize: number
   lineHeight: number
   /** 页边距百分比 */
@@ -19,6 +22,7 @@ export interface ReaderPrefs {
   /** 阅读主题; auto 跟随界面外观在浅色/夜间间切换 */
   theme: 'auto' | 'light' | 'sepia' | 'green' | 'dark'
   flow: 'paginated' | 'scrolled'
+  pageTurn: 'smooth' | 'curl'
   /** auto 根据版面判断; 1 / 2 固定栏数 */
   maxColumnCount: 'auto' | 1 | 2
   /** 自动采用横/竖屏默认排版 (历史字段名); 手动设置逐项优先, PDF 同样适用 */
@@ -126,6 +130,8 @@ export interface ReadingModePrefs {
 
 /** 可选功能开关 (设置 → 功能); 默认关, 开启后与原先完全一致 */
 export interface FeaturePrefs {
+  /** 论文工作区入口；关闭不删除论文，也不影响书架中的 PDF 阅读。 */
+  papers: boolean
   /** 书单推荐: 书源页的「书单推荐」区块与远程书单拉取 (自制书单 / 待找 / 分享导入不受影响) */
   recommendedBooklists: boolean
   /** 互传: 侧栏入口、后台收取、「发送到其他设备」等所有入口 */
@@ -219,7 +225,7 @@ export interface StealthPrefs {
   bossKey: string
   /** 窗口置顶 */
   alwaysOnTop: boolean
-  /** 不在任务栏和 Alt+Tab 里显示 (找回: 老板键或再次启动轻阅) */
+  /** 不在任务栏和 Alt+Tab 里显示 (找回: 老板键或再次启动书屿) */
   skipTaskbar: boolean
   /** 截图 / 录屏 / 共享屏幕时隐藏窗口 */
   hideFromCapture: boolean
@@ -295,7 +301,7 @@ interface SettingsState {
   /** AI 助手: 预设 id / 接口地址 / 密钥 / 模型 */
   /** 匿名使用统计 (设置 → 关于); 新安装默认关闭, 可关闭, 见 services/usageStats.ts */
   usageStats: boolean
-  /** 设置随同步 (WebDAV / 轻阅账号) 带到其他设备; 设备相关项 (存储路径、代理、本机字体等) 不同步 */
+  /** 设置随同步 (WebDAV / 书屿账号) 带到其他设备; 设备相关项 (存储路径、代理、本机字体等) 不同步 */
   syncSettings: boolean
   /** 同时同步密码与密钥 (WebDAV 应用密码、AI API Key): 会存到同步端, 默认关闭, 需用户显式开启 */
   syncSecrets: boolean
@@ -322,6 +328,8 @@ interface SettingsState {
   webdavPass: string
   /** 设置页选择的 WebDAV 服务商 (jianguoyun/koofr/selfhosted/other); 空为按 webdavUrl 识别 */
   webdavProvider: string
+  backupConnections: DriveConnection[]
+  cloudBackup: { connectionId?: string; useSync: boolean; enabled: boolean; intervalHours: number; keep: number; url: string; user: string; pass: string; provider: string }
   /** WebDAV 增量同步: 启动 / 切后台 / 退出阅读器及每 5 分钟自动同步 */
   webdavSyncAuto: boolean
   /** 同步时上传 / 下载书籍文件 (关闭则只同步进度、笔记、书单) */
@@ -345,7 +353,7 @@ interface SettingsState {
   highlightStyle: 'highlight' | 'underline' | 'squiggly'
 }
 
-const STORAGE_KEY = 'lightread-settings'
+const STORAGE_KEY = 'bookisland-settings'
 const storesWithPersistence = new WeakSet<object>()
 
 const defaults: SettingsState = {
@@ -356,11 +364,14 @@ const defaults: SettingsState = {
   layoutOverrides: emptyLayoutOverrides(),
   githubBookRepos: [],
   reader: {
+    fontWeight: 0,
+    paragraphSpacing: -1,
     fontSize: 18,
     lineHeight: 1.8,
     gap: 6,
     theme: 'auto',
     flow: 'paginated',
+    pageTurn: 'smooth',
     maxColumnCount: 'auto',
     portraitScroll: true,
     continuousScroll: true,
@@ -410,10 +421,10 @@ const defaults: SettingsState = {
   usageStats: false,
   syncSettings: true,
   syncSecrets: false,
-  aiProvider: 'trial',
-  aiBaseUrl: 'https://lightread-ai.jiangshu.ai/v1',
+  aiProvider: 'custom',
+  aiBaseUrl: '',
   aiApiKey: '',
-  aiModel: 'deepseek-ai/DeepSeek-V4-Flash',
+  aiModel: '',
   translateTarget: 'auto',
   localTranslate: true,
   zhConvert: 'off',
@@ -440,6 +451,8 @@ const defaults: SettingsState = {
   webdavUser: '',
   webdavPass: '',
   webdavProvider: '',
+  backupConnections: [],
+  cloudBackup: { useSync: true, enabled: false, intervalHours: 24, keep: 3, url: '', user: '', pass: '', provider: 'other' },
   webdavSyncAuto: false,
   webdavSyncFiles: true,
   webdavFileDownload: 'onOpen',
@@ -488,6 +501,7 @@ const defaults: SettingsState = {
     pauseWhenHidden: true,
   },
   features: {
+    papers: false,
     recommendedBooklists: false,
     transfer: false,
   },
@@ -549,6 +563,7 @@ function load(): SettingsState {
       ...structuredClone(defaults),
       ...saved,
       reader: { ...defaults.reader, ...saved.reader },
+      cloudBackup: { ...defaults.cloudBackup, ...(saved.cloudBackup && typeof saved.cloudBackup === 'object' ? saved.cloudBackup : {}), useSync: typeof saved.cloudBackup?.useSync === 'boolean' ? saved.cloudBackup.useSync : !(saved.cloudBackup?.connectionId || typeof saved.cloudBackup?.url === 'string' && saved.cloudBackup.url.trim()) },
       pdf: { ...defaults.pdf, ...saved.pdf },
       paperAgentExecutables: { ...defaults.paperAgentExecutables, ...savedAgentExecutables },
       readingMode: mergeReadingMode(saved.readingMode),
@@ -559,6 +574,7 @@ function load(): SettingsState {
       features: {
         ...defaults.features,
         ...(saved.features && typeof saved.features === 'object' && !Array.isArray(saved.features) ? saved.features : {}),
+        papers: typeof saved.features?.papers === 'boolean' ? saved.features.papers : true,
       },
       dianjing: {
         ...structuredClone(defaults.dianjing),
@@ -566,6 +582,7 @@ function load(): SettingsState {
         kinds: { ...defaults.dianjing.kinds, ...(saved.dianjing?.kinds ?? {}) },
       },
     }
+    Object.assign(merged, migrateBackupConnections({ ...merged, backupConnections: Array.isArray(saved.backupConnections) ? saved.backupConnections : [] }))
     if (!['codex', 'claude', 'pi'].includes(merged.paperAgentEngine)) merged.paperAgentEngine = 'pi'
     if (!['system', 'light', 'dark'].includes(merged.appearance)) merged.appearance = 'system'
     for (const engine of ['codex', 'claude', 'pi'] as const) {
@@ -606,14 +623,6 @@ function load(): SettingsState {
     if ((saved.version ?? 1) < 11 && (saved.edgeVoice ?? 'zh-CN-XiaoxiaoNeural') === 'zh-CN-XiaoxiaoNeural') {
       merged.edgeVoice = 'zh-TW-HsiaoChenNeural'
     }
-    // v12: AI 默认改为内置试用通道 (免配置, 模型 DeepSeek-V4-Flash); 还停在旧默认且没填密钥的 (实际用不了) 一并迁入。
-    // 内置通道迁到 jiangshu 账号 (lightread-ai.jiangshu.ai), 旧地址不认新模型名, 已在用内置通道的一并改地址与模型。
-    const onOldDefault = (saved.aiProvider ?? 'siliconflow') === 'siliconflow' && !(saved.aiApiKey ?? '').trim()
-    if ((saved.version ?? 1) < 12 && (onOldDefault || saved.aiProvider === 'trial')) {
-      merged.aiProvider = 'trial'
-      merged.aiBaseUrl = defaults.aiBaseUrl
-      merged.aiModel = defaults.aiModel
-    }
     // v13: 分明阅读 (原仿生阅读) 默认色改为玫瑰; v1.13.1 写入的旧默认 teal 视为未显式选择, 一并迁入。
     if ((saved.version ?? 1) < 13 && (saved.readingMode?.wordGuide?.color ?? 'teal') === 'teal') {
       merged.readingMode.wordGuide.color = 'rose'
@@ -641,7 +650,7 @@ function load(): SettingsState {
     merged.readingMode.lyric.lines = normalizeFocusLines(merged.readingMode.lyric.lines)
     merged.readingMode.lyric.anchor = normalizeLyricAnchor(merged.readingMode.lyric.anchor)
     let stamps = {}
-    try { stamps = JSON.parse(localStorage.getItem('lightread-settings-sync') || 'null')?.stamps ?? {} } catch { /* 无历史记录 */ }
+    try { stamps = JSON.parse(localStorage.getItem('bookisland-settings-sync') || 'null')?.stamps ?? {} } catch { /* 无历史记录 */ }
     merged.layoutOverrides = restoreLayoutOverrides(saved.layoutOverrides, readSyncedSettings(merged), readSyncedSettings(defaults), stamps)
     merged.version = SETTINGS_VERSION
     merged.cloudTtsProfiles = Array.isArray(merged.cloudTtsProfiles)

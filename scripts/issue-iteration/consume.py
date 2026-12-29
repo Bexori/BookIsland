@@ -1,3 +1,4 @@
+raise SystemExit('Inherited issue worker is disabled for BookIsland.')
 """Process LightRead issue events using the local review and release policy."""
 import datetime as dt
 import fcntl

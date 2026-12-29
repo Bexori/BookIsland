@@ -124,7 +124,7 @@ const sceneNames = computed(() => {
 })
 
 // ---- 「更多」折叠: 按设备记住展开状态 (只是便利, 读不到就收起) ----
-const MORE_KEY = 'lightread-typography-more'
+const MORE_KEY = 'bookisland-typography-more'
 function loadMore(): { text: boolean } {
   try {
     const v = JSON.parse(localStorage.getItem(MORE_KEY) || 'null')
@@ -202,6 +202,20 @@ let systemFontsLoading = false
         <span class="tp-label">{{ t('reader.margin') }}</span>
         <input v-model.number="reader.gap" type="range" min="2" max="16" step="1" :aria-label="t('reader.margin')" />
         <span class="tp-value">{{ reader.gap }}%</span>
+      </div>
+      <div class="set-row">
+        <span class="tp-label">{{ t('reader.fontWeight') }}</span>
+        <AppSelect :model-value="reader.fontWeight ?? 0" :aria-label="t('reader.fontWeight')" @update:model-value="reader.fontWeight = Number($event)">
+          <option :value="0">{{ t('reader.originalTypography') }}</option>
+          <option :value="400">{{ t('reader.weightNormal') }}</option><option :value="500">{{ t('reader.weightMedium') }}</option><option :value="600">{{ t('reader.weightSemibold') }}</option><option :value="700">{{ t('reader.weightBold') }}</option>
+        </AppSelect>
+      </div>
+      <div class="set-row">
+        <span class="tp-label">{{ t('reader.paragraphSpacing') }}</span>
+        <AppSelect :model-value="reader.paragraphSpacing ?? -1" :aria-label="t('reader.paragraphSpacing')" @update:model-value="reader.paragraphSpacing = Number($event)">
+          <option :value="-1">{{ t('reader.originalTypography') }}</option>
+          <option v-for="value in [0,0.4,0.8,1,1.2,1.5,2]" :key="value" :value="value">{{ value }} em</option>
+        </AppSelect>
       </div>
       <div v-if="!fixedLayout" class="set-row">
         <span class="tp-label">{{ t('reader.writingMode') }}</span>

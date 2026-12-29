@@ -23,7 +23,7 @@ interface BooklistItemRow {
 const toBlob = (data: ArrayBuffer | Blob, type?: string): Blob =>
   data instanceof Blob ? data : new Blob([data], type ? { type } : undefined)
 
-class LightReadDB extends Dexie {
+class BookIslandDB extends Dexie {
   books!: Table<BookRow, string>
   annotations!: Table<AnnotationRec, string>
   sources!: Table<CatalogSourceRec, string>
@@ -32,7 +32,7 @@ class LightReadDB extends Dexie {
   booklistWanted!: Table<BooklistWantedRec, string>
 
   constructor() {
-    super('lightread')
+    super('bookisland')
     this.version(1).stores({
       books: 'id, title, author, format, addedAt, lastReadAt',
       annotations: 'id, bookId, createdAt',
@@ -61,7 +61,7 @@ const stripBlobs = ({ file, cover, ...meta }: BookRow): BookMeta => meta
 
 export class DexieStorage implements LibraryStorage {
   readonly kind = 'indexeddb' as const
-  private db = new LightReadDB()
+  private db = new BookIslandDB()
   private coverUrls = new Map<string, string>()
 
   async init() {

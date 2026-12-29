@@ -50,7 +50,7 @@ const step = async (name, fn) => {
 
 /** 直接改 IndexedDB 里的书目 (模拟设备上已经损坏的数据) */
 const patchBook = (title, patch) => page.evaluate(([title, patch]) => new Promise((resolve, reject) => {
-  const open = indexedDB.open('lightread')
+  const open = indexedDB.open('bookisland')
   open.onerror = () => reject(open.error)
   open.onsuccess = () => {
     const tx = open.result.transaction('books', 'readwrite')
@@ -70,7 +70,7 @@ const patchBook = (title, patch) => page.evaluate(([title, patch]) => new Promis
 }), [title, patch])
 
 const readBook = title => page.evaluate(title => new Promise((resolve, reject) => {
-  const open = indexedDB.open('lightread')
+  const open = indexedDB.open('bookisland')
   open.onerror = () => reject(open.error)
   open.onsuccess = () => {
     const all = open.result.transaction('books').objectStore('books').getAll()
@@ -124,7 +124,7 @@ await step('取不到封面的书: 清标记, 显示文字封面', async () => {
   await page.reload({ waitUntil: 'networkidle' })
   await card('无封面').locator('.cover-fallback').waitFor({ state: 'visible', timeout: 15000 })
   await page.waitForFunction(async () => {
-    const db = await new Promise(r => { const o = indexedDB.open('lightread'); o.onsuccess = () => r(o.result) })
+    const db = await new Promise(r => { const o = indexedDB.open('bookisland'); o.onsuccess = () => r(o.result) })
     const rows = await new Promise(r => { const q = db.transaction('books').objectStore('books').getAll(); q.onsuccess = () => r(q.result) })
     db.close()
     return rows.find(x => x.title === '无封面')?.hasCover === false

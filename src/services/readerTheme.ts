@@ -102,6 +102,8 @@ export function getReaderCSS(prefs: ReaderPrefs, appDark: boolean, style?: Reade
     #pg-header :not(a), #pg-footer :not(a) { color: inherit !important; }
     ${style?.textColor ? '/* 摸鱼自选字色: 书里 p / 标题 / 链接写死的颜色一律让位, 整页同一种字色才能融进后面的网页 */\n    body * { color: inherit !important; }' : ''}
     ${lineHeightCSS(prefs.lineHeight)}
+    ${prefs.fontWeight && [400,500,600,700].includes(prefs.fontWeight) ? `body, body p, body div, body li, body blockquote, body section, body article { font-weight: ${prefs.fontWeight} !important; }` : ''}
+    ${Number.isFinite(prefs.paragraphSpacing) && prefs.paragraphSpacing! >= 0 ? `body p { margin-block-start: 0 !important; margin-block-end: ${Math.min(2, prefs.paragraphSpacing!)}em !important; }` : ''}
     p, li, blockquote, dd {
       ${prefs.justify ? 'text-align: justify;' : ''}
       -webkit-hyphens: auto;

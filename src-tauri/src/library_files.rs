@@ -230,7 +230,7 @@ pub struct MigrateProgress {
   pub total: usize,
 }
 
-const DB_FILES: [&str; 3] = ["lightread.db", "lightread.db-wal", "lightread.db-shm"];
+const DB_FILES: [&str; 3] = ["bookisland.db", "bookisland.db-wal", "bookisland.db-shm"];
 const LIBRARY_DIRS: [&str; 2] = ["books", "covers"];
 
 /// 把书库复制到 `dest`: `db_dir` 里的 SQLite 主库 (含 WAL), `data_dir` 下 books/ covers/ 的文件 (不递归).
@@ -292,8 +292,8 @@ pub async fn library_migrate<R: tauri::Runtime>(
     )
   } else {
     let p = std::path::PathBuf::from(from);
-    if !p.is_absolute() || !p.join("lightread.db").is_file() {
-      return Err(format!("file: 不是轻阅书库目录 {from}"));
+    if !p.is_absolute() || !p.join("bookisland.db").is_file() {
+      return Err(format!("file: 不是书屿书库目录 {from}"));
     }
     (p.clone(), p)
   };
@@ -349,8 +349,8 @@ mod tests {
     for dir in [data.join("books"), data.join("covers"), db.clone()] {
       std::fs::create_dir_all(dir).unwrap();
     }
-    std::fs::write(db.join("lightread.db"), b"db").unwrap();
-    std::fs::write(db.join("lightread.db-wal"), b"wal").unwrap();
+    std::fs::write(db.join("bookisland.db"), b"db").unwrap();
+    std::fs::write(db.join("bookisland.db-wal"), b"wal").unwrap();
     std::fs::write(data.join("books/a.epub"), vec![7u8; 5000]).unwrap();
     std::fs::write(data.join("books/b.pdf"), b"pdf").unwrap();
     std::fs::write(data.join("covers/a.jpg"), b"jpg").unwrap();
@@ -359,8 +359,8 @@ mod tests {
     let mut seen = vec![];
     let bytes = copy_library(&data, &db, &dest, |p| seen.push(p)).unwrap();
     assert_eq!(bytes, 2 + 3 + 5000 + 3 + 3);
-    assert_eq!(std::fs::read(dest.join("lightread.db-wal")).unwrap(), b"wal");
-    assert!(!dest.join("lightread.db-shm").exists());
+    assert_eq!(std::fs::read(dest.join("bookisland.db-wal")).unwrap(), b"wal");
+    assert!(!dest.join("bookisland.db-shm").exists());
     assert_eq!(std::fs::read(dest.join("books/a.epub")).unwrap(), vec![7u8; 5000]);
     assert_eq!(std::fs::read(dest.join("covers/a.jpg")).unwrap(), b"jpg");
     assert!(!dest.join("books/nested").exists(), "子目录不复制");
@@ -374,7 +374,7 @@ mod tests {
     let base = temp("migrate-empty");
     let (data, dest) = (base.join("data"), base.join("dest"));
     std::fs::create_dir_all(data.join("books")).unwrap();
-    std::fs::write(data.join("lightread.db"), b"db").unwrap();
+    std::fs::write(data.join("bookisland.db"), b"db").unwrap();
     assert_eq!(copy_library(&data, &data, &dest, |_| {}).unwrap(), 2);
     assert!(dest.join("covers").is_dir());
     std::fs::remove_dir_all(&base).unwrap();

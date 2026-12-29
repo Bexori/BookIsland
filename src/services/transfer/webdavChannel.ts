@@ -1,5 +1,5 @@
 /**
- * 互传 · WebDAV 通道 (不需要轻阅账号, 与 WebDAV 同步共用配置与凭据). 布局见 docs/device-transfer.md:
+ * 互传 · WebDAV 通道 (不需要书屿账号, 与 WebDAV 同步共用配置与凭据). 布局见 docs/device-transfer.md:
  *   <webdavUrl>/LightRead/transfer/item-<创建时间>-<随机>.json   条目
  *   <webdavUrl>/LightRead/transfer/item-<创建时间>-<随机>.<ext>  文件本体 (先传, 再写 json)
  *   <webdavUrl>/LightRead/transfer/device-<deviceId>.json        设备登记, 每台设备每天至多写一次
@@ -78,7 +78,7 @@ export function createWebdavChannel(
   const base = cfg.url.trim().replace(/\/+$/, '')
   const parent = `${base}/LightRead/`
   const dir = `${parent}transfer/`
-  const regKey = `lightread-transfer-webdav-reg:${base}#${cfg.user}`
+  const regKey = `bookisland-transfer-webdav-reg:${base}#${cfg.user}`
 
   /** stem → 条目 (null = 损坏 / 已删除); 只缓存在本次运行 */
   const items = new Map<string, TransferItem | null>()

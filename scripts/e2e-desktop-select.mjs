@@ -7,8 +7,8 @@ const base = process.env.E2E_BASE || 'http://localhost:4173'
 const browser = await chromium.launch()
 const ctx = await browser.newContext({ viewport: { width: 1180, height: 780 }, locale: 'zh-CN', serviceWorkers: 'block' })
 await ctx.addInitScript(() => {
-  localStorage.setItem('lightread-language', 'zh')
-  if (!localStorage.getItem('lightread-settings')) localStorage.setItem('lightread-settings', JSON.stringify({ version: 14, language: 'zh' }))
+  localStorage.setItem('bookisland-language', 'zh')
+  if (!localStorage.getItem('bookisland-settings')) localStorage.setItem('bookisland-settings', JSON.stringify({ version: 14, language: 'zh' }))
 })
 const p = await ctx.newPage()
 p.setDefaultTimeout(15000)

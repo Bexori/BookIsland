@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import ListeningStats from '../../components/ListeningStats.vue'
+const statsMode = ref<'reading'|'listening'>('reading')
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useLibrary } from '../../stores/library.ts'
@@ -94,7 +96,7 @@ const showHow = ref(false)
   <div class="stats">
     <header class="page-head">
       <h1>{{ t('stats.title') }}</h1>
-      <button
+      <button v-if="statsMode === 'reading'"
         type="button"
         class="btn btn-ghost btn-sm how-btn"
         :aria-label="t('stats.howTitle')"
@@ -107,6 +109,9 @@ const showHow = ref(false)
         <span class="how-label">{{ t('stats.howTitle') }}</span>
       </button>
     </header>
+    <nav class="stats-mode seg" :aria-label="t('stats.title')" style="margin-bottom:20px;width:fit-content"><button :class="{active:statsMode==='reading'}" :aria-pressed="statsMode==='reading'" @click="statsMode='reading'">{{t('stats.readingTab')}}</button><button :class="{active:statsMode==='listening'}" :aria-pressed="statsMode==='listening'" @click="statsMode='listening'">{{t('stats.listeningTab')}}</button></nav>
+    <template v-if="statsMode === 'reading'">
+
     <div v-if="showHow" id="stats-how" class="how">
       <ul>
         <li>{{ t('stats.how1') }}</li>
@@ -209,10 +214,17 @@ const showHow = ref(false)
       @navigate="navigateDay"
       @open="openBook"
     />
+    </template>
+    <ListeningStats v-else />
   </div>
 </template>
 
 <style scoped>
+.stats-mode { display:inline-flex; gap:4px; padding:4px; border:1px solid var(--border); border-radius:12px; background:var(--card); }
+.stats-mode button { border:0; background:transparent; color:var(--text-2); border-radius:9px; padding:10px 24px; font:inherit; cursor:pointer; }
+.stats-mode button.active { background:var(--brand); color:var(--on-brand); }
+.stats-mode button:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
+
 .stats {
   max-width: 1160px;
   margin: 0 auto;

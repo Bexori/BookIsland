@@ -18,7 +18,7 @@ pub fn install<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
   let mut builder = tauri_plugin_log::Builder::default()
     .clear_targets()
     .target(Target::new(TargetKind::LogDir {
-      file_name: Some("lightread".into()),
+      file_name: Some("bookisland".into()),
     }))
     .level(log::LevelFilter::Info)
     // 枚举系统字体时, fontdb 对每个读不了的字体文件报一条 WARN (Windows 自带的 mstmc.ttf 每次都报), 不影响使用
@@ -165,19 +165,19 @@ mod tests {
 
   #[test]
   fn truncates_on_char_boundary() {
-    assert_eq!(truncate_chars("轻阅日志", 2), "轻阅");
+    assert_eq!(truncate_chars("书屿日志", 2), "书屿");
     assert_eq!(truncate_chars("ab", 5), "ab");
   }
 
   #[test]
   fn reads_only_log_files_newest_first_within_limit() {
-    let dir = std::env::temp_dir().join(format!("lightread-diag-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("bookisland-diag-{}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();
-    fs::write(dir.join("lightread.log"), "current").unwrap();
+    fs::write(dir.join("bookisland.log"), "current").unwrap();
     fs::write(dir.join("notes.txt"), "ignored").unwrap();
     let files = read_logs_from(&dir).unwrap();
     assert_eq!(files.len(), 1);
-    assert_eq!(files[0].name, "lightread.log");
+    assert_eq!(files[0].name, "bookisland.log");
     assert_eq!(files[0].text, "current");
     fs::remove_dir_all(&dir).unwrap();
   }

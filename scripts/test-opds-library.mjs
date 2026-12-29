@@ -12,7 +12,7 @@ import {
 // 连接信息
 // ---------------------------------------------------------------------------
 
-const SERVER_TEXT = `轻阅 → 书源 → 添加书源
+const SERVER_TEXT = `书屿 → 书源 → 添加书源
 名称：我的百度书库
 地址：https://library.jiangshu.ai/opds
 用户名：lightread
@@ -22,7 +22,7 @@ test('parses the exact connection text written by the library server', () => {
   assert.deepEqual(parseConnectionText(SERVER_TEXT), {
     title: '我的百度书库',
     url: 'https://library.jiangshu.ai/opds',
-    username: 'lightread',
+    username: 'bookisland',
     password: 'xxxxxxxx',
   })
   assert.equal(looksLikeConnectionText(SERVER_TEXT), true)
@@ -205,7 +205,7 @@ const opds = await import(opdsUrl)
 hook.deregister()
 
 const ROOT = 'https://library.example/opds'
-const AUTH = { username: 'lightread', password: 'secret' }
+const AUTH = { username: 'bookisland', password: 'secret' }
 const source = { id: 'src-1', url: ROOT, ...AUTH }
 
 const pub = (title, links) => ({ metadata: { title, author: [{ name: '作者' }] }, links })
@@ -238,7 +238,7 @@ test('direct-template source: root then search, both with credentials; template 
 
   const page = await opds.searchOpdsSource(source, '三体')
   assert.deepEqual(state.calls.map(c => c.url), [ROOT, 'https://library.example/opds?q=%E4%B8%89%E4%BD%93'])
-  assert.ok(state.calls.every(c => c.auth.username === 'lightread' && c.auth.password === 'secret'))
+  assert.ok(state.calls.every(c => c.auth.username === 'bookisland' && c.auth.password === 'secret'))
   assert.equal(page.next, 'https://library.example/opds?q=%E4%B8%89%E4%BD%93&page=2')
   // 相对获取链接已解析, EPUB 排第一
   assert.deepEqual(page.publications[0].acquisitions.map(a => [a.label, a.href]), [

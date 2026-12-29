@@ -60,7 +60,7 @@ test('内容嗅探: 文本 / UTF-16 / 二进制', () => {
 
 test('控制字符清理与 JSON 展开', () => {
   assert.equal(cleanControlChars('\x1b[1;31mERR\x1b[0m a\x07b'), 'ERR ab')
-  const min = JSON.stringify({ name: 'lightread', list: Array.from({ length: 40 }, (_, i) => i) })
+  const min = JSON.stringify({ name: 'bookisland', list: Array.from({ length: 40 }, (_, i) => i) })
   assert.match(prettyJsonIfMinified(min, 'a.json'), /\n {2}"name"/)
   assert.equal(prettyJsonIfMinified(min, 'a.txt'), min)
   assert.equal(prettyJsonIfMinified('{bad json' + 'x'.repeat(200), 'a.json').startsWith('{bad'), true)

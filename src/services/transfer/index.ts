@@ -1,6 +1,6 @@
 /**
  * 互传对外接口 (互传页 / App 壳 / 书卡片 / 阅读器调用). 通道实现见同目录, 设计见 docs/device-transfer.md.
- *  - 可用通道: 已登录 → 轻阅账号; 已配置 WebDAV → WebDAV; 取件码始终可用
+ *  - 可用通道: 已登录 → 书屿账号; 已配置 WebDAV → WebDAV; 取件码始终可用
  *  - 轮询: 启动时、窗口获得焦点 / 回到前台时、可见期间按通道间隔 (账号 30 s, WebDAV 2 min)
  *  - 新收到的条目提示「收到来自「设备名」的 N 条」, 带「查看」按钮
  */
@@ -75,6 +75,7 @@ export async function getChannel(id: ChannelId): Promise<TransferChannel> {
     }
     return webdavCache.channel
   }
+  if (!accountApiBase()) throw new TransferError(t('services.accountUnavailable'), 503)
   return createDropChannel({ base: accountApiBase(), token: isLoggedIn() ? accountState.token : undefined, ...m }, undefined, t)
 }
 
@@ -87,7 +88,7 @@ function handleError(id: ChannelId, err: unknown, token?: string) {
 
 // ---- 已见记录 ----
 
-const SEEN_KEY = 'lightread-transfer-seen'
+const SEEN_KEY = 'bookisland-transfer-seen'
 type SeenState = Partial<Record<ChannelId, string[]>>
 
 function loadSeen(): SeenState {

@@ -1,33 +1,33 @@
-package com.yzfly.lightread
+package com.bexori.bookisland
 
 // 覆盖 `tauri android init` 生成的 MainActivity (CI 在 init 后复制进 gen/android)。
 // edge-to-edge 下网页铺到系统栏之下; 旧版 System WebView (如 Android 12 + Chromium 135)
 // 不给 env(safe-area-inset-*) 赋值, 这里把系统栏 + 刘海的实际尺寸 (CSS px) 经
-// window.LightReadInsets 交给前端 src/services/systemBars.ts; 前端再按页面实际深浅
+// window.BookIslandInsets 交给前端 src/services/systemBars.ts; 前端再按页面实际深浅
 // 回调 setBarsDark 切换状态栏 / 导航栏图标颜色。
 //
 // 音量键翻页: 阅读页经 setVolumeKeys(true) 打开后, 音量上 / 下不再调音量, 而是回调
-// window.__lightreadVolumeKey('prev' | 'next') (前端 src/services/systemBars.ts)。
+// window.__bookislandVolumeKey('prev' | 'next') (前端 src/services/systemBars.ts)。
 //
 // 选字菜单: 阅读页有自己的划线工具条, 经 setSelectionMenu(false) 让 WebView 的浮动选字菜单
 // (复制 / 全选 / 网页搜索…) 不再出现, 只保留选区与把手; 输入框获得焦点时前端再打开, 保留粘贴。
 //
-// 书摘分享 (window.LightReadShare, 前端 src/services/shareOut.ts): 金句卡片存进相册
-// (MediaStore Pictures/LightRead, Android 10+ 无需存储权限), 图片 / 文本 / 笔记文件
+// 书摘分享 (window.BookIslandShare, 前端 src/services/shareOut.ts): 金句卡片存进相册
+// (MediaStore Pictures/BookIsland, Android 10+ 无需存储权限), 图片 / 文本 / 笔记文件
 // 经系统分享面板发到微信、笔记应用等; 分享用的临时文件放 cacheDir/share/ 并经 FileProvider 授权。
 // 划词翻译也经这个桥列出 / 拉起本机能处理文字的应用 (ACTION_PROCESS_TEXT, 前端 src/services/translate.ts)。
 
 //
-// 应用内更新 (window.LightReadUpdater, 前端 src/services/updater.ts): Rust 把校验过的安装包
+// 应用内更新 (window.BookIslandUpdater, 前端 src/services/updater.ts): Rust 把校验过的安装包
 // 放在 cacheDir/updates/<name>.apk, 这里用 FileProvider (tauri init 自带, cache-path) 交给
 // 系统安装器。没开「安装未知应用」时由前端引导到该设置页, 回来后再调 install。
 // 清单需要 REQUEST_INSTALL_PACKAGES, 由 scripts/patch-android-project.mjs 在 init 后补上。
 
 //
-// 后台听书 (window.LightReadListen, 前端 src/mobile/services/listenKeepAlive.ts): 听书开始后启动前台服务
+// 后台听书 (window.BookIslandListen, 前端 src/mobile/services/listenKeepAlive.ts): 听书开始后启动前台服务
 // ListenService (本文件末尾), 持有唤醒锁与常驻通知。没有它, 熄屏或切到后台几分钟后系统就会冻结应用
 // (红米 / 小米最明显), 声音中断。听书期间还要: 1) 撤销 wry 在 onPause 里对 WebView 的暂停;
-// 2) 页面隐藏后 WebView 会把 JS 定时器压到很低的频率, 由这里每 500ms 调一次 window.__lightreadListenPump,
+// 2) 页面隐藏后 WebView 会把 JS 定时器压到很低的频率, 由这里每 500ms 调一次 window.__bookislandListenPump,
 // 播放器靠它继续排下一段音频。清单里的权限与 <service> 由 scripts/patch-android-project.mjs 补上。
 
 import android.app.Notification
@@ -36,10 +36,15 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.media.AudioManager
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
@@ -108,7 +113,7 @@ class MainActivity : TauriActivity() {
   private val pumpTick = object : Runnable {
     override fun run() {
       if (!listenPlaying || activityResumed) return
-      webView?.evaluateJavascript("window.__lightreadListenPump?.()", null)
+      webView?.evaluateJavascript("window.__bookislandListenPump?.()", null)
       pumpHandler.postDelayed(this, 500)
     }
   }
@@ -158,7 +163,7 @@ class MainActivity : TauriActivity() {
 
   /**
    * 耳机线控 / 蓝牙耳机 / 锁屏的播放键: 由 ListenService 的 MediaSession 收到, 交给阅读页
-   * (window.__lightreadMediaKey, 见 listenKeepAlive.ts)。安卓 WebView 没有 navigator.mediaSession。
+   * (window.__bookislandMediaKey, 见 listenKeepAlive.ts)。安卓 WebView 没有 navigator.mediaSession。
    * 在后台暂停时 wry 已暂停 WebView, 先恢复它, 否则脚本不执行
    */
   private val mediaKeyHandler: (String) -> Unit = ::sendMediaKey
@@ -166,7 +171,7 @@ class MainActivity : TauriActivity() {
   private fun sendMediaKey(key: String) {
     runOnUiThread {
       if (!activityResumed) webView?.onResume()
-      webView?.evaluateJavascript("window.__lightreadMediaKey?.('$key')", null)
+      webView?.evaluateJavascript("window.__bookislandMediaKey?.('$key')", null)
     }
   }
 
@@ -194,10 +199,10 @@ class MainActivity : TauriActivity() {
     receiveOpenIntent(intent)
   }
 
-  // ---- 用轻阅打开 / 分享到轻阅 ----
+  // ---- 用书屿打开 / 分享到书屿 ----
   // 清单里的文件关联由 Tauri 按 tauri.conf.json 的 fileAssociations 生成, 但系统交来的是 content:// 地址,
   // Rust 侧 (lib.rs 的 RunEvent::Opened) 转不成文件路径就丢了。这里趁授权还在把内容拷进 cache/open-inbox/,
-  // 网页经 LightReadOpen.take() 取路径, 再由 read_open_file 读出并删除 (services/externalOpen.ts)。
+  // 网页经 BookIslandOpen.take() 取路径, 再由 read_open_file 读出并删除 (services/externalOpen.ts)。
 
   private val openPending = mutableListOf<String>()
 
@@ -271,7 +276,7 @@ class MainActivity : TauriActivity() {
       if (copied.isEmpty()) return@Thread
       synchronized(openPending) { openPending.addAll(copied) }
       // 冷启动时网页可能还没加载: 它启动后会自己来取 (startExternalOpen)
-      runOnUiThread { webView?.evaluateJavascript("window.__lightreadOpenFiles?.()", null) }
+      runOnUiThread { webView?.evaluateJavascript("window.__bookislandOpenFiles?.()", null) }
     }.start()
   }
 
@@ -332,7 +337,7 @@ class MainActivity : TauriActivity() {
 
   override fun onWebViewCreate(webView: WebView) {
     this.webView = webView
-    webView.addJavascriptInterface(InsetsBridge(), "LightReadInsets")
+    webView.addJavascriptInterface(InsetsBridge(), "BookIslandInsets")
     // wry 可能在这之后才把 WebView 放进布局: 已有父视图就下一帧套上, 否则等它挂上窗口
     if (webView.parent != null) webView.post { wrapForSelectionMenu(webView) }
     else webView.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
@@ -342,11 +347,11 @@ class MainActivity : TauriActivity() {
       }
       override fun onViewDetachedFromWindow(v: View) {}
     })
-    webView.addJavascriptInterface(UpdaterBridge(), "LightReadUpdater")
-    webView.addJavascriptInterface(LifecycleBridge(), "LightReadLifecycle")
-    webView.addJavascriptInterface(ShareBridge(), "LightReadShare")
-    webView.addJavascriptInterface(ListenBridge(), "LightReadListen")
-    webView.addJavascriptInterface(OpenBridge(), "LightReadOpen")
+    webView.addJavascriptInterface(UpdaterBridge(), "BookIslandUpdater")
+    webView.addJavascriptInterface(LifecycleBridge(), "BookIslandLifecycle")
+    webView.addJavascriptInterface(ShareBridge(), "BookIslandShare")
+    webView.addJavascriptInterface(ListenBridge(), "BookIslandListen")
+    webView.addJavascriptInterface(OpenBridge(), "BookIslandOpen")
 
     ViewCompat.setOnApplyWindowInsetsListener(webView) { view, insets ->
       val bars = insets.getInsets(
@@ -356,7 +361,7 @@ class MainActivity : TauriActivity() {
       fun css(px: Int) = px / density
       insetsJson = "{\"top\":${css(bars.top)},\"right\":${css(bars.right)}," +
         "\"bottom\":${css(bars.bottom)},\"left\":${css(bars.left)}}"
-      (view as WebView).evaluateJavascript("window.__lightreadApplyInsets?.()", null)
+      (view as WebView).evaluateJavascript("window.__bookislandApplyInsets?.()", null)
       // 交还 WebView 自身的处理, 新版 Chromium 仍据此填充 env()
       ViewCompat.onApplyWindowInsets(view, insets)
     }
@@ -373,7 +378,7 @@ class MainActivity : TauriActivity() {
       }
       if (key != null) {
         if (event.action == KeyEvent.ACTION_DOWN) {
-          webView?.evaluateJavascript("window.__lightreadVolumeKey?.('$key')", null)
+          webView?.evaluateJavascript("window.__bookislandVolumeKey?.('$key')", null)
         }
         return true
       }
@@ -409,6 +414,20 @@ class MainActivity : TauriActivity() {
   }
 
   private inner class InsetsBridge {
+    @JavascriptInterface
+    fun wifiInfo(): String {
+      val addresses = org.json.JSONArray()
+      try {
+        val networks = java.util.Collections.list(java.net.NetworkInterface.getNetworkInterfaces()).sortedBy { if (it.name.startsWith("wlan")) 0 else 1 }
+        for (network in networks) if (network.isUp && !network.isLoopback) {
+          for (address in java.util.Collections.list(network.inetAddresses)) {
+            if (address is java.net.Inet4Address && !address.isLoopbackAddress && (address.isSiteLocalAddress || address.isLinkLocalAddress)) addresses.put(address.hostAddress)
+          }
+        }
+      } catch (_: Exception) { }
+      return org.json.JSONObject().put("addresses", addresses).put("freeBytes", cacheDir.usableSpace).toString()
+    }
+
     @JavascriptInterface
     fun setImmersive(on: Boolean) {
       runOnUiThread { applyImmersive(on) }
@@ -545,7 +564,7 @@ class MainActivity : TauriActivity() {
   }
 
   private inner class ShareBridge {
-    /** PNG 存进相册 Pictures/LightRead; 返回 ok / unsupported (Android 9 及以下需前端改走另存为) / error */
+    /** PNG 存进相册 Pictures/BookIsland; 返回 ok / unsupported (Android 9 及以下需前端改走另存为) / error */
     @JavascriptInterface
     fun saveImage(base64: String, name: String): String {
       if (!safeName.matches(name)) return "error"
@@ -555,7 +574,7 @@ class MainActivity : TauriActivity() {
         val values = ContentValues().apply {
           put(MediaStore.Images.Media.DISPLAY_NAME, name)
           put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-          put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/LightRead")
+          put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/BookIsland")
           put(MediaStore.Images.Media.IS_PENDING, 1)
         }
         val resolver = contentResolver
@@ -707,11 +726,60 @@ class ListenService : Service() {
   private val appLabel by lazy { applicationInfo.loadLabel(packageManager).toString() }
   private var session: MediaSession? = null
 
+  private val audioManager by lazy { getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+  private var audioFocus: AudioFocusRequest? = null
+  private var hasAudioFocus = false
+  private var noisyRegistered = false
+  // Interruptions always pause; playback resumes only after the user explicitly requests it.
+  private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
+    handler.post {
+      if (change == AudioManager.AUDIOFOCUS_GAIN) hasAudioFocus = state == "playing"
+      else if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
+        hasAudioFocus = false
+        pauseForInterruption()
+      }
+    }
+  }
+  private val noisyReceiver = object : BroadcastReceiver() {
+    override fun onReceive(context: Context?, intent: Intent?) {
+      if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) pauseForInterruption()
+    }
+  }
+  private fun pauseForInterruption() {
+    if (state != "playing") return
+    state = "paused"
+    onMediaKey?.invoke("pause")
+    refresh()
+  }
+  @Suppress("DEPRECATION")
+  private fun requestAudioFocus(): Boolean {
+    if (hasAudioFocus) return true
+    val result = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      val request = audioFocus ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+        .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+        .setAcceptsDelayedFocusGain(false)
+        .setWillPauseWhenDucked(true)
+        .setOnAudioFocusChangeListener(focusListener, handler)
+        .build().also { audioFocus = it }
+      audioManager.requestAudioFocus(request)
+    } else audioManager.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
+    hasAudioFocus = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+    return hasAudioFocus
+  }
+  @Suppress("DEPRECATION")
+  private fun abandonAudioFocus() {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) audioFocus?.let { audioManager.abandonAudioFocusRequest(it) }
+    else audioManager.abandonAudioFocus(focusListener)
+    hasAudioFocus = false
+  }
+
   override fun onBind(intent: Intent?): IBinder? = null
 
   override fun onCreate() {
     super.onCreate()
     instance = this
+    ContextCompat.registerReceiver(this, noisyReceiver, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY), ContextCompat.RECEIVER_NOT_EXPORTED)
+    noisyRegistered = true
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       val manager = getSystemService(NotificationManager::class.java)
       val channel = NotificationChannel(CHANNEL, appLabel, NotificationManager.IMPORTANCE_LOW)
@@ -720,7 +788,7 @@ class ListenService : Service() {
     }
     // 系统把耳机 / 蓝牙 / 锁屏的媒体键发给活跃的媒体会话; 单击线控键按下面的播放状态切换播放 / 暂停, 双击是下一段
     session = try {
-      MediaSession(this, "lightread-listen").apply {
+      MediaSession(this, "bookisland-listen").apply {
         setCallback(object : MediaSession.Callback() {
           override fun onPlay() { onMediaKey?.invoke("play") }
           override fun onPause() { onMediaKey?.invoke("pause") }
@@ -792,12 +860,17 @@ class ListenService : Service() {
       stopSelf()
       return
     }
+    if (state == "playing" && !requestAudioFocus()) {
+      state = "paused"
+      onMediaKey?.invoke("pause")
+    }
+    if (state != "playing") abandonAudioFocus()
     updateSession()
     handler.removeCallbacks(quitWhenIdle)
     if (state == "playing") {
       if (wakeLock == null) {
         val power = getSystemService(Context.POWER_SERVICE) as PowerManager
-        wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "lightread:listen").apply { setReferenceCounted(false) }
+        wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "bookisland:listen").apply { setReferenceCounted(false) }
       }
       try { wakeLock?.acquire(WAKE_LIMIT_MS) } catch (e: Exception) { /* 没有唤醒锁也继续 */ }
     } else {
@@ -819,6 +892,8 @@ class ListenService : Service() {
   override fun onDestroy() {
     handler.removeCallbacks(quitWhenIdle)
     releaseWake()
+    abandonAudioFocus()
+    if (noisyRegistered) { unregisterReceiver(noisyReceiver); noisyRegistered = false }
     session?.release()
     session = null
     instance = null

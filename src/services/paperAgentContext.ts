@@ -218,7 +218,7 @@ export function buildPaperContextMarkdown(options: PaperContextOptions): string 
     '',
     '## Snapshot file hashes',
     '',
-    'These hashes cover paper.pdf, paper.txt, and notes.md. The final hash of this self-referential context.md is stored in .lightread-manifest.json.',
+    'These hashes cover paper.pdf, paper.txt, and notes.md. The final hash of this self-referential context.md is stored in .bookisland-manifest.json.',
     '',
     hashes,
     '',

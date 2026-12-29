@@ -8,7 +8,7 @@ import { basename, dirname, join } from 'node:path'
 import { parseArgs } from 'node:util'
 
 // Existing experimental Android installs must remain upgrade-compatible.
-const ANDROID_PACKAGE = 'com.yzfly.lightread.debug'
+const ANDROID_PACKAGE = 'com.bexori.bookisland.debug'
 const ANDROID_MIN_SDK = 24
 const ANDROID_TARGET_SDK = 36
 
@@ -29,9 +29,9 @@ function repositoryVersion(tag, platform = 'desktop') {
   const config = json('src-tauri/tauri.conf.json')
   const cargo = readFileSync('src-tauri/Cargo.toml', 'utf8').split(/^\[package\]\s*$/m)[1]?.split(/^\[/m)[0]
   const cargoLock = readFileSync('src-tauri/Cargo.lock', 'utf8').split('[[package]]')
-    .find(section => /^name = "lightread"$/m.test(section))
+    .find(section => /^name = "bookisland"$/m.test(section))
   const tomlVersion = text => text?.match(/^version\s*=\s*"([^"]+)"/m)?.[1]
-  assert.equal(config.identifier, 'com.yzfly.lightread', 'application identifier must remain stable')
+  assert.equal(config.identifier, 'com.bexori.bookisland', 'application identifier must remain stable')
   assert.equal(config.bundle?.android?.debugApplicationIdSuffix, '.debug', 'Android package suffix must remain stable')
   assert.ok(!config.bundle?.android?.autoIncrementVersionCode, 'release versionCode must be reproducible')
   const desktopVersion = validateVersions({
@@ -43,7 +43,7 @@ function repositoryVersion(tag, platform = 'desktop') {
     'src-tauri/tauri.conf.json': config.version,
   }, platform === 'desktop' ? tag : undefined)
   assert.ok(['desktop', 'android', 'ios'].includes(platform), 'unknown release platform')
-  assert.ok(!process.env.LIGHTREAD_E2E_DRIVER, 'LIGHTREAD_E2E_DRIVER must not be set for a release build (it bundles the simulator remote-control channel)')
+  assert.ok(!process.env.BOOKISLAND_E2E_DRIVER, 'BOOKISLAND_E2E_DRIVER must not be set for a release build (it bundles the simulator remote-control channel)')
   let version = desktopVersion
   if (platform !== 'desktop' && existsSync(`src-tauri/tauri.${platform}.conf.json`)) {
     const mobile = json(`src-tauri/tauri.${platform}.conf.json`)
@@ -107,7 +107,7 @@ function storedZip(files) {
 }
 
 function iconSelfTest() {
-  const dir = mkdtempSync(join(tmpdir(), 'lightread-icons-'))
+  const dir = mkdtempSync(join(tmpdir(), 'bookisland-icons-'))
   try {
     mkdirSync(join(dir, 'mipmap-mdpi')); mkdirSync(join(dir, 'mipmap-anydpi-v26'))
     const icon = Buffer.from('\x89PNG lightread'), adaptive = Buffer.from('<adaptive-icon/>')
@@ -129,7 +129,7 @@ function selfTest() {
   assert.throws(() => validateVersions({ 'package.json': '1.3.0' }, 'v1.2.0'))
   const cert = 'ab'.repeat(32)
   const expected = { version: '1.3.0', versionCode: 1003000, cert }
-  const badging = "package: name='com.yzfly.lightread.debug' versionCode='1003000' versionName='1.3.0'\nsdkVersion:'24'\ntargetSdkVersion:'36'\nnative-code: 'arm64-v8a'"
+  const badging = "package: name='com.bexori.bookisland.debug' versionCode='1003000' versionName='1.3.0'\nsdkVersion:'24'\ntargetSdkVersion:'36'\nnative-code: 'arm64-v8a'"
   const certificates = `Signer #1 certificate SHA-256 digest: ${cert}`
   assert.equal(verifyApkMetadata(badging, certificates, expected).packageName, ANDROID_PACKAGE)
   const v37 = `V2 Signer: certificate SHA-256 digest: ${cert}\nV3 Signer: certificate SHA-256 digest: ${cert}`

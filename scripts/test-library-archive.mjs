@@ -3,25 +3,28 @@ import { createHash } from 'node:crypto'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { spawn } from 'node:child_process'
+import { spawn, execFileSync } from 'node:child_process'
+import { commandFor } from './run-command.mjs'
 import { zipSync, unzipSync, strFromU8, strToU8 } from 'fflate'
 import { parse } from 'yaml'
 import { chromium } from 'playwright'
 
 const port = Number(process.env.ARCHIVE_TEST_PORT || 4197)
 const base = `http://127.0.0.1:${port}`
-const temp = await mkdtemp(join(tmpdir(), 'lightread-okf-'))
+const temp = await mkdtemp(join(tmpdir(), 'bookisland-okf-'))
+const serverCommand = commandFor('npm', ['run', 'dev', '--', '--host', '127.0.0.1', '--port', String(port), '--strictPort'])
 const server = spawn(
-  'npm',
-  ['run', 'dev', '--', '--host', '127.0.0.1', '--port', String(port)],
+  serverCommand.file,
+  serverCommand.args,
   // 独立进程组: 结束时连同 npm 拉起的 vite 一起杀掉, 否则 vite 残留占住端口和输出管道
-  { stdio: ['ignore', 'ignore', 'inherit'], detached: process.platform !== 'win32' },
+  { stdio: ['ignore', 'ignore', 'inherit'], detached: process.platform !== 'win32', windowsHide: true },
 )
 
 async function waitForServer() {
   for (let attempt = 0; attempt < 100; attempt++) {
+    if(server.exitCode!==null) throw new Error('Archive test server exited before startup')
     try {
-      const response = await fetch(base)
+      const response = await fetch(base,{signal:AbortSignal.timeout(1000)})
       if (response.ok) return
     } catch { /* Vite 尚未监听 */ }
     await new Promise(resolve => setTimeout(resolve, 100))
@@ -41,11 +44,16 @@ async function importArchive(context, archivePath) {
   const page = await context.newPage()
   await page.goto(`${base}/#/settings`, { waitUntil: 'networkidle' })
   await page.setInputFiles('input[accept=".okf.zip,.lightread,.zip"]', archivePath)
-  await page.locator('.toast').waitFor({ timeout: 15_000 })
+  await Promise.race([page.locator('[data-migration-confirm]').waitFor({timeout:15000}),page.locator('.toast.error').waitFor({timeout:15000})])
+  if(await page.locator('[data-migration-confirm]').count()) {
+    await page.locator('[data-migration-confirm]').click()
+    await page.locator('[data-migration-close]').waitFor({timeout:15000})
+  }
   return page
 }
 
 async function expectOneBook(page, title) {
+  if(await page.locator('[data-migration-close]').count()) await page.locator('[data-migration-close]').click()
   await page.goto(`${base}/#/library`, { waitUntil: 'networkidle' })
   await page.locator('.book-card').waitFor({ timeout: 10_000 })
   if (await page.locator('.book-card').count() !== 1) throw new Error(`${title}: 书籍数量错误`)
@@ -57,7 +65,7 @@ async function expectOneBook(page, title) {
 let browser
 try {
   await waitForServer()
-  browser = await chromium.launch({ headless: true })
+  browser = await chromium.launch({ headless: true, ...(process.env.BOOKISLAND_TEST_BROWSER ? { channel: process.env.BOOKISLAND_TEST_BROWSER } : {}) })
 
   const sourceContext = await browser.newContext()
   const sourcePage = await sourceContext.newPage()
@@ -79,9 +87,7 @@ try {
   })
   await sourcePage.goto(`${base}/#/settings`, { waitUntil: 'networkidle' })
 
-  const downloadPromise = sourcePage.waitForEvent('download')
-  await sourcePage.getByRole('button', { name: '导出藏书包' }).click()
-  const download = await downloadPromise
+  const [download] = await Promise.all([sourcePage.waitForEvent('download'),sourcePage.getByRole('button', { name: '导出迁移包' }).click()])
   if (!download.suggestedFilename().endsWith('.okf.zip')) {
     throw new Error(`导出扩展名错误: ${download.suggestedFilename()}`)
   }
@@ -133,12 +139,12 @@ try {
   // 新环境导入，并验证重复导入不会产生第二本书。
   const targetContext = await browser.newContext()
   let targetPage = await importArchive(targetContext, authorityPath)
-  if (!(await targetPage.locator('.toast.success').count())) {
+  if (!(await targetPage.getByRole('heading',{name:'迁移完成',exact:true}).count())) {
     throw new Error(`OKF 导入失败: ${await targetPage.locator('.toast').innerText()}`)
   }
   await targetPage.close()
   targetPage = await importArchive(targetContext, authorityPath)
-  if (!(await targetPage.locator('.toast.success').count())) throw new Error('OKF 重复导入失败')
+  if (!(await targetPage.getByRole('heading',{name:'迁移完成',exact:true}).count())) throw new Error('OKF 重复导入失败')
   await expectOneBook(targetPage, 'archive-test')
   const restoredLists = await targetPage.evaluate(async () => {
     const { getStorage } = await import('/src/storage/index.ts')
@@ -194,7 +200,7 @@ try {
   await writeFile(genericPath, zipSync(genericEntries, { level: 0 }))
   const genericContext = await browser.newContext()
   const genericPage = await importArchive(genericContext, genericPath)
-  if (!(await genericPage.locator('.toast.success').count())) {
+  if (!(await genericPage.getByRole('heading',{name:'迁移完成',exact:true}).count())) {
     throw new Error(`第三方 OKF 导入失败: ${await genericPage.locator('.toast').innerText()}`)
   }
   await expectOneBook(genericPage, 'Portable Book')
@@ -245,7 +251,7 @@ try {
   }, { level: 0 }))
   const v2Context = await browser.newContext()
   const v2Page = await importArchive(v2Context, v2Path)
-  if (!(await v2Page.locator('.toast.success').count())) throw new Error('JSON v2 兼容导入失败')
+  if (!(await v2Page.getByRole('heading',{name:'迁移完成',exact:true}).count())) throw new Error('JSON v2 兼容导入失败')
   await expectOneBook(v2Page, 'archive-test')
   await v2Context.close()
 
@@ -253,7 +259,7 @@ try {
   await writeFile(v1Path, zipSync({
     ...payloadEntries,
     'manifest.json': strToU8(JSON.stringify({
-      app: 'lightread',
+      app: 'bookisland',
       version: 1,
       exportedAt: Date.now(),
       books: [{
@@ -267,7 +273,7 @@ try {
   }, { level: 0 }))
   const v1Context = await browser.newContext()
   const v1Page = await importArchive(v1Context, v1Path)
-  if (!(await v1Page.locator('.toast.success').count())) throw new Error('JSON v1 兼容导入失败')
+  if (!(await v1Page.getByRole('heading',{name:'迁移完成',exact:true}).count())) throw new Error('JSON v1 兼容导入失败')
   await expectOneBook(v1Page, 'archive-test')
   await v1Context.close()
 
@@ -276,7 +282,7 @@ try {
 } finally {
   await browser?.close()
   try {
-    if (process.platform === 'win32') server.kill('SIGTERM')
+    if (process.platform === 'win32') execFileSync('taskkill', ['/PID', String(server.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
     else process.kill(-server.pid, 'SIGTERM')
   } catch { /* 已退出 */ }
   await rm(temp, { recursive: true, force: true })

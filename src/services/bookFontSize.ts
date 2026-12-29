@@ -77,3 +77,15 @@ export function relativizeBookResource(type: string, data: unknown): unknown {
   if (HTML_TYPES.has(type)) return relativizeHtmlFontSizes(data)
   return data
 }
+
+/** CSS can arrive as a Blob when EPUB resource references form a cycle. */
+export async function transformBookStylesheet(data: unknown, width: number, height: number): Promise<unknown> {
+  const text = data instanceof Blob ? await data.text() : data
+  if (typeof text !== 'string') return data
+  return relativizeFontSizes(text)
+    .replace(/([{\s;])-epub-/gi, '$1')
+    .replace(/(\d*\.?\d+)vw/gi, (_, d) => parseFloat(d) * width / 100 + 'px')
+    .replace(/(\d*\.?\d+)vh/gi, (_, d) => parseFloat(d) * height / 100 + 'px')
+    .replace(/page-break-(after|before|inside)\s*:/gi, (_, x) => '-webkit-column-break-' + x + ':')
+    .replace(/break-(after|before|inside)\s*:\s*(avoid-)?page/gi, (_, x, y) => 'break-' + x + ': ' + (y ?? '') + 'column')
+}

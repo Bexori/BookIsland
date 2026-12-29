@@ -11,6 +11,7 @@
  *   close         关闭面板
  *   show-sources  点「声音来源与许可」(宿主打开 docs/ambient-sources.md 的内容或 GitHub 页面)
  */
+import { AMBIENT_SERVICE_URL } from '../services/onlineServices.ts'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { t } from '../i18n'
 import {
@@ -40,7 +41,7 @@ const ambient = useAmbient()
 const st = ambient.state
 
 const synthScenes = SCENES.filter(s => s.source === 'synth')
-const recordedScenes = SCENES.filter(s => s.source === 'recorded')
+const recordedScenes = AMBIENT_SERVICE_URL ? SCENES.filter(s => s.source === 'recorded') : []
 const format = currentFormat()
 
 const current = computed(() => findScene(st.sceneId))
@@ -173,7 +174,7 @@ const statusText = computed(() => {
     </div>
 
     <!-- 实地录音: 按需下载 -->
-    <div class="am-group">
+    <div v-if="recordedScenes.length" class="am-group">
       <span class="am-group-title">{{ t('ambient.recordedGroup', { size: formatBytes(packBytes) }) }}</span>
       <div class="am-scenes">
         <div v-for="scene in recordedScenes" :key="scene.id" class="am-scene-wrap">

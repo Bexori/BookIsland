@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import { fitFixedMobiPage } from '../services/fixedMobiPage'
+import { formatListeningElapsed } from '../services/listeningMeter'
+import { journalProgress, recoverBookProgress } from '../services/progressRecovery'
 import SpeechStatus from '../components/SpeechStatus.vue'
 defineOptions({ name: 'ReaderView' })
-import { restoreReader } from '../services/restoreReader'
+import { restoreReader, waitForReaderPaint } from '../services/restoreReader'
 import AppSelect from '../components/AppSelect.vue'
 import { pingUsage } from '../services/usageStats'
 import { noteDjReading } from '../services/usageCounters'
@@ -52,7 +55,7 @@ import { t } from '../i18n'
 import { siteUrlForRepoPath } from '../services/siteLinks'
 import { matchesMQ, MQ } from '../composables/useMediaQuery'
 import { searchBook, type SearchHit } from '../services/bookSearch'
-import { chatStream, aiConfigured, readerSystemPrompt, explainPrompt, plainAiText, providerById, type AiMessage } from '../services/ai'
+import { chatStream, aiConfigured, readerSystemPrompt, explainPrompt, plainAiText, providerById, TRIAL_BASE_URL, type AiMessage } from '../services/ai'
 import TocList, { type TocItem } from '../components/TocList.vue'
 import ReadingModePanel from '../components/ReadingModePanel.vue'
 import TypographyPanel, { type TypographySection } from '../components/TypographyPanel.vue'
@@ -416,6 +419,7 @@ function aiExplainSelection() {
 
 /** 一键改用内置试用通道 (服务端中转, 免注册免密钥) */
 function useTrialAi() {
+  if (!TRIAL_BASE_URL) return
   const trial = providerById('trial')
   settings.aiProvider = trial.id
   settings.aiBaseUrl = trial.baseUrl
@@ -424,7 +428,7 @@ function useTrialAi() {
 
 async function openRegister() {
   const { openExternal } = await import('../services/externalLinks')
-  openExternal('https://cloud.siliconflow.cn/i/TxUlXG3u')
+  openExternal('https://cloud.siliconflow.cn/')
 }
 
 function clearAi() {
@@ -449,6 +453,23 @@ let Overlayer: any = null
 let saveTimer: ReturnType<typeof setTimeout> | undefined
 /** 节流中待保存的最新进度 */
 let pendingProgress: { cfi: string; frac: number } | null = null
+let renderedProgress: { cfi: string; frac: number } | null = null
+function flushPendingProgress() {
+  if (!pendingProgress || loading.value) return
+  const p = pendingProgress; pendingProgress = null
+  clearTimeout(saveTimer); saveTimer = undefined
+  void library.saveProgress(bookId, p.cfi, p.frac).catch(error => console.warn('[save progress]', error))
+}
+function onProgressVisibility() { if (document.hidden) flushPendingProgress() }
+onMounted(() => {
+  document.addEventListener('visibilitychange', onProgressVisibility)
+  window.addEventListener('pagehide', flushPendingProgress)
+})
+onBeforeUnmount(() => {
+  flushPendingProgress()
+  document.removeEventListener('visibilitychange', onProgressVisibility)
+  window.removeEventListener('pagehide', flushPendingProgress)
+})
 
 const appDark = computed(() => resolvedTheme.value === 'dark')
 // 自动预设先与手动偏好合并; 页码、手势等统一读取生效版式。
@@ -541,6 +562,7 @@ function applyPrefs() {
     if (modes.einkActive.value) view.renderer.removeAttribute('animated')
     else view.renderer.setAttribute('animated', '')
     const layout = readerLayout.value
+    view.renderer.removeAttribute('page-curl')
     // 先设置书写方向与跨章偏好，渲染器在切换 flow 时按章节方向选择滚动方式。
     const r = view.renderer
     if (!view.isFixedLayout) setRendererAttr(r, 'writing-mode', prefs.writingMode)
@@ -615,13 +637,19 @@ function onRelocate(e: CustomEvent) {
   updatePages(e.detail)
   updateMarginals()
   // 节流而非防抖: 连续 / 自动滚动时 relocate 每 250ms 一次, 防抖会一直等到停下才保存
-  if (cfi) pendingProgress = { cfi, frac: frac ?? 0 }
+  if (cfi && Number.isFinite(frac)) renderedProgress = { cfi: cfi, frac }
+  // Never persist the temporary first page while the saved location is being restored.
+  if (loading.value) return
+  if (cfi && Number.isFinite(frac)) {
+    pendingProgress = { cfi: cfi, frac }
+    journalProgress(bookId, cfi, frac)
+  }
   if (!saveTimer) {
     saveTimer = setTimeout(() => {
       saveTimer = undefined
       const p = pendingProgress
       pendingProgress = null
-      if (p) library.saveProgress(bookId, p.cfi, p.frac)
+      if (p) void library.saveProgress(bookId, p.cfi, p.frac).catch(error => console.warn('[save progress]', error))
     }, 600)
   }
 }
@@ -675,7 +703,7 @@ let secCounts: number[] = []
 let pagesPerScreen = 1
 let pageMeasure: PageMeasure = { key: '', pages: {} }
 let pageSaveTimer: ReturnType<typeof setTimeout> | undefined
-const PAGE_MEASURE_KEY = `lightread-pages:${bookId}`
+const PAGE_MEASURE_KEY = `bookisland-pages:${bookId}`
 /** 目录项落点, 用于算「本章剩几页」(TXT 等一个分节会装多章, 不能按分节算) */
 let tocAnchors: Array<{ index: number; label: string; anchor?: (doc: Document) => Element | Range | null }> = []
 let tocFractions: Array<{ fraction: number; label: string }> = []
@@ -1238,7 +1266,7 @@ watch(autoMotion, () => {
 // ---- 听书 ----
 
 // ---- 听书胶囊: 默认停在页眉留白处 (不挡正文), 可拖到任意位置并记住 ----
-const MINI_POS_KEY = 'lightread-tts-mini-pos'
+const MINI_POS_KEY = 'bookisland-tts-mini-pos'
 /** 胶囊中心点占阅读区宽高的比例; null 为默认停靠位置 */
 const miniPos = ref<{ x: number; y: number } | null>(null)
 try {
@@ -1306,7 +1334,7 @@ const charsPerPage = ref(0)
 const sectionChars = new Map<number, number>()
 const bookCjk = ref(true)
 /** 按引擎分别记语速: 在线 / 离线 / 系统语音快慢差别很大 */
-const paceKey = () => `lightread-tts-pace:${settings.ttsEngine}`
+const paceKey = () => `bookisland-tts-pace:${settings.ttsEngine}`
 const pace = ref<SpeechPace>({ cps: 0, samples: 0 })
 let pausedAt = 0
 let pausedTotal = 0
@@ -1574,7 +1602,7 @@ function highlightListen(range: Range, scroll: boolean | 'force' = true) {
   const doc = range.startContainer.ownerDocument
   const target = view.renderer.getContents?.()?.find((c: any) => c.doc === doc)
   try { target?.overlayer?.add(TTS_MARK, range, drawListenMark, { mark: listenMark.value, padding: 1 }) } catch { /* 叠层未就绪 */ }
-  if (scroll) followText(range, scroll === 'force')
+  if (scroll) return followText(range, scroll === 'force')
 }
 
 // ---- 阅读焦点 (services/readingFocus.ts): 程序把视图移到一段文字时, 落在可读区 38% 的焦点线,
@@ -1620,19 +1648,17 @@ function followText(range: Range, force = false) {
   if (!r) return
   if (!focusFlow()) {
     // 翻页模式: 翻到这句所在的页 (原行为)
-    r.scrollToAnchor?.(range)
-    return
+    return r.scrollToAnchor?.(range)
   }
   if (!force && followHeld(listenSteerAt, performance.now())) return
   const box = r.rangeBox(range)
   if (!box) {
-    r.scrollToAnchor?.(range)
-    return
+    return r.scrollToAnchor?.(range)
   }
   const at = followTarget(box, focusArea())
   if (at == null) return
   const motion = scrollMotion(box.top - at, box.viewport, prefersReducedMotion())
-  void r.scrollToRange(range, { at, ...motion })
+  return r.scrollToRange(range, { at, ...motion })
 }
 
 /**
@@ -1856,7 +1882,7 @@ async function returnToListening() {
   listenSteerAt = -Infinity
   if (!loadedContent(index)) await goToListenSection(index, pos)
   const range = listenRange(key)
-  if (range) highlightListen(range, 'force')
+  if (range) await highlightListen(range, 'force')
 }
 
 watch(readerVisible, async visible => {
@@ -2032,6 +2058,7 @@ function onRendererUnload(e: Event) {
 }
 
 function onSectionLoad(e: CustomEvent) {
+  if (view?.isFixedLayout) fitFixedMobiPage(e.detail.doc, meta.value?.format ?? '')
   // 简繁转换最先做: 打字机 / 点睛读到的已是转换后的文字 (等长替换, 偏移不变)
   try { zh.onSectionLoad(e.detail.doc) } catch { /* 忽略 */ }
   // 双语对照: 同步贴上已缓存的译文 (在定位之前, 不会跳动)
@@ -2855,6 +2882,7 @@ onMounted(async () => {
   try {
     const storage = await getStorage()
     meta.value = await storage.getBook(bookId)
+    if (meta.value) recoverBookProgress(meta.value)
     if (!meta.value) {
       error.value = t('reader.bookNotFound')
       return
@@ -2933,7 +2961,7 @@ onMounted(async () => {
     applyPrefs()
     // 文本类书籍的内存 EPUB 版式变过 (v2: 多章合为一个分节), 旧版式下存的 CFI 指向别处;
     // 这类书首次用新版式打开时按阅读进度比例定位, 之后照常用 CFI
-    const layoutKey = `lightread-text-layout:${bookId}`
+    const layoutKey = `bookisland-text-layout:${bookId}`
     let staleTextLocation = false
     if (isTextLike(meta.value.format) && meta.value.location) {
       try { staleTextLocation = localStorage.getItem(layoutKey) !== TEXT_EPUB_LAYOUT } catch { /* 存储不可用时按新版式处理 */ }
@@ -2949,9 +2977,12 @@ onMounted(async () => {
     if (isTextLike(meta.value.format)) {
       try { localStorage.setItem(layoutKey, TEXT_EPUB_LAYOUT) } catch { /* 忽略 */ }
     }
-    loading.value = false
     syncListeningReader()
     if (listening.bookId === bookId && listening.position) await returnToListening()
+    await waitForReaderPaint(view)
+    if (leaving) return
+    loading.value = false
+    if (renderedProgress) void library.saveProgress(bookId, renderedProgress.cfi, renderedProgress.frac).catch(error => console.warn('[save initial progress]', error))
     if (flattenToc(toc.value).length <= 1) void applySmartToc()
     // 设置了「打开图书时自动进入摸鱼模式」
     autoEnterStealth()
@@ -3103,7 +3134,7 @@ onBeforeUnmount(() => {
     <!-- 正文 -->
     <!-- 正文 iframe 的配色方案与外层不一致时, 浏览器给 iframe 画不透明底 (夜读摸鱼时正文后一整块黑, 2026-11-08 Win10 第 2 轮);
          外层跟随正文主题, 两边一致才保持透明 -->
-    <div ref="container" class="content" :style="{ colorScheme: readerDark ? 'dark' : 'light' }" />
+    <div ref="container" class="content" :class="{ 'content-pending': loading || !!error }" :aria-busy="loading" :aria-hidden="loading || !!error" data-reader-content :style="{ colorScheme: readerDark ? 'dark' : 'light' }" />
 
     <div v-if="loading" class="state">{{ t('reader.opening') }}</div>
     <div v-if="error" class="state">
@@ -3372,6 +3403,7 @@ onBeforeUnmount(() => {
       <SpeechStatus />
       <div class="tts-head">
         <strong>{{ t('tts.title') }}</strong>
+        <span class="tts-buffering">{{ t('tts.sessionTime', {time: formatListeningElapsed(listening.sessionSeconds)}) }}</span>
         <span v-if="ttsBuffering" class="tts-buffering">{{ t('tts.buffering') }}</span>
         <!-- 定时开着: 「23:40 停止」, 点一下取消 -->
         <button
@@ -3579,7 +3611,7 @@ onBeforeUnmount(() => {
             <li>{{ t('ai.step3') }}</li>
           </ol>
           <div class="ai-setup-actions">
-            <button class="btn btn-sm btn-primary" @click="useTrialAi">{{ t('ai.useTrial') }}</button>
+            <button v-if="TRIAL_BASE_URL" class="btn btn-sm btn-primary" @click="useTrialAi">{{ t('ai.useTrial') }}</button>
             <button class="btn btn-sm" @click="openRegister">{{ t('ai.register') }}</button>
             <button class="btn btn-sm" @click="router.push('/settings')">{{ t('ai.goSettings') }}</button>
           </div>
@@ -3793,6 +3825,10 @@ onBeforeUnmount(() => {
   flex: 1;
   height: 100%;
   padding: var(--safe-top) var(--lr-safe-right) var(--safe-bottom) var(--lr-safe-left);
+}
+.content-pending {
+  visibility: hidden;
+  pointer-events: none;
 }
 .state {
   position: absolute;

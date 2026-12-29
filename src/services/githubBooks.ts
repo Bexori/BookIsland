@@ -28,7 +28,7 @@ interface TreeCacheEntry {
   truncated: boolean
 }
 
-const CACHE_PREFIX = 'lightread-ghtree-v2-'
+const CACHE_PREFIX = 'bookisland-ghtree-v2-'
 const CACHE_TTL = 24 * 60 * 60 * 1000
 
 // Bound requests across simultaneous searches as well as within one search.

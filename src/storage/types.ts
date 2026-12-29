@@ -21,6 +21,8 @@ export interface BookMeta {
   progress?: number
   /** 来源: 本地导入 / OPDS 书源名 */
   source?: string
+  /** Manual shelf status; does not alter the saved reading position. */
+  readingStatus?: 'unread' | 'reading' | 'finished' | 'auto'
   hasCover: boolean
   /** 累计阅读时长 (秒) */
   readingSeconds?: number
@@ -199,7 +201,7 @@ export const isTauri = () =>
  *  存储初始化早于 pinia 使用, 直接读 localStorage. */
 export function getLibraryRoot(): string {
   try {
-    const raw = localStorage.getItem('lightread-settings')
+    const raw = localStorage.getItem('bookisland-settings')
     return raw ? (JSON.parse(raw).libraryRoot ?? '') : ''
   } catch {
     return ''

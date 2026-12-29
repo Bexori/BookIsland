@@ -45,7 +45,7 @@ const novel = Array.from({ length: 4 }, (_, i) => `第${'一二三四'[i]}章 �
   '夜色像一块浸了水的墨布，慢慢压下来。他把灯芯挑亮了一点，书页上的字便站得直了些。\n'.repeat(30)).join('\n')
 const files = {
   novel: write('一本书名很长很长的测试小说：关于手机竖屏的一切.txt', novel),
-  md: write('README.md', `# 轻阅使用指南
+  md: write('README.md', `# 书屿使用指南
 
 这是一段**粗体**、*斜体*、\`useReaderSettings({ fontSize: 18 })\` 和 [链接](https://example.com) 的段落。中文与 English mixed 的长段落，用来检查两端对齐时字间距会不会被拉开。
 
@@ -76,7 +76,7 @@ https://example.com/a/very/long/url/that/should/wrap/instead/of/overflowing/the/
 <img src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='1200' height='300'><rect width='1200' height='300' fill='%233370ff'/></svg>" alt="宽图" />
 <table><tr><th>A</th><th>B</th><th>C</th></tr><tr><td>1</td><td>2</td><td>3</td></tr></table>
 <pre>const aVeryLongLineOfCodeThatDoesNotWrapNaturally = someFunction(argumentNumberOne, argumentNumberTwo)</pre></body></html>`),
-  code: write('config.json', JSON.stringify({ name: 'lightread', description: 'A very long description string that goes beyond the width of a phone screen for sure', list: Array.from({ length: 60 }, (_, i) => i) })),
+  code: write('config.json', JSON.stringify({ name: 'bookisland', description: 'A very long description string that goes beyond the width of a phone screen for sure', list: Array.from({ length: 60 }, (_, i) => i) })),
   ts: write('readerTheme.ts', Array.from({ length: 80 }, (_, i) => `export const value${i} = computeSomethingWithAVeryLongName(${i}, { option: true, another: 'string literal' }) // 注释 ${i}`).join('\n')),
 }
 
@@ -239,7 +239,7 @@ for (const device of devices) {
     }
     if (document.head) inject()
     else document.addEventListener('DOMContentLoaded', inject)
-    localStorage.setItem('lightread-update-check', JSON.stringify({ at: Date.now(), info: { version: '0.0.0', hasUpdate: false, assets: [] } }))
+    localStorage.setItem('bookisland-update-check', JSON.stringify({ at: Date.now(), info: { version: '0.0.0', hasUpdate: false, assets: [] } }))
   }, { top: device.top, bottom: device.bottom })
   const page = await ctx.newPage()
   const pageErrors = []

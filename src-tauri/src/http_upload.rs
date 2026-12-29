@@ -119,7 +119,7 @@ fn safe_rel(rel: &str) -> Option<PathBuf> {
   Some(Path::new(dir).join(name))
 }
 
-/// 书库文件的绝对路径. 自定义根目录必须是绝对路径且是轻阅书库 (含 lightread.db),
+/// 书库文件的绝对路径. 自定义根目录必须是绝对路径且是书屿书库 (含 bookisland.db),
 /// 避免这个命令被当成任意文件读取 + 外发的通道.
 pub(crate) fn resolve_library_file(app_data: Option<PathBuf>, file: &FileRef) -> Result<PathBuf, String> {
   let rel = safe_rel(&file.rel).ok_or_else(|| format!("file: 不允许的路径 {}", file.rel))?;
@@ -128,8 +128,8 @@ pub(crate) fn resolve_library_file(app_data: Option<PathBuf>, file: &FileRef) ->
     app_data.ok_or_else(|| "file: 无法定位应用数据目录".to_string())?
   } else {
     let p = PathBuf::from(root);
-    if !p.is_absolute() || !p.join("lightread.db").is_file() {
-      return Err(format!("file: 不是轻阅书库目录 {root}"));
+    if !p.is_absolute() || !p.join("bookisland.db").is_file() {
+      return Err(format!("file: 不是书屿书库目录 {root}"));
     }
     p
   };
@@ -472,11 +472,11 @@ mod tests {
       let err = resolve_library_file(Some(data.clone()), &file("", rel)).unwrap_err();
       assert!(err.starts_with("file:"), "{rel}: {err}");
     }
-    // 自定义根目录: 必须是绝对路径且含 lightread.db
+    // 自定义根目录: 必须是绝对路径且含 bookisland.db
     std::fs::create_dir_all(&data).unwrap();
     let root = data.to_string_lossy().to_string();
     assert!(resolve_library_file(None, &file(&root, "books/a.pdf")).is_err());
-    std::fs::write(data.join("lightread.db"), b"").unwrap();
+    std::fs::write(data.join("bookisland.db"), b"").unwrap();
     assert_eq!(
       resolve_library_file(None, &file(&format!("{root}/"), "books/a.pdf")).unwrap(),
       data.join("books").join("a.pdf"),

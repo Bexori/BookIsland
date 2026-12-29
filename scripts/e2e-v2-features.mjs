@@ -15,7 +15,7 @@ p.on('requestfinished', r => pending.delete(r.url()))
 p.on('requestfailed', r => pending.delete(r.url()))
 p.on('pageerror',e=>errors.push(e.message))
 p.on('console',m=>{if(m.type()==='error'||m.type()==='warning') console.log('BROWSER',m.type(),m.text())})
-await p.addInitScript(()=>localStorage.setItem('lightread-language','zh'))
+await p.addInitScript(()=>localStorage.setItem('bookisland-language','zh'))
 const step=async(name,fn)=>{await fn();passed.push(name);console.log('PASS',name)}
 const reveal=()=>p.evaluate(()=>document.querySelector('.content')?.dispatchEvent(new MouseEvent('click',{bubbles:true})))
 const reloadReader = async () => {
@@ -43,7 +43,7 @@ try{
   await p.waitForFunction(()=>document.documentElement.dataset.theme==='dark')
   await p.locator('.pl-row').filter({hasText:'每日阅读目标'}).click()
   await p.getByRole('radio',{name:'60',exact:true}).click()
-  await p.waitForFunction(()=>JSON.parse(localStorage.getItem('lightread-settings'))?.dailyGoalMinutes===60)
+  await p.waitForFunction(()=>JSON.parse(localStorage.getItem('bookisland-settings'))?.dailyGoalMinutes===60)
   await p.reload();await p.locator('.phone-settings').waitFor()
   assert.equal(await p.evaluate(()=>document.documentElement.dataset.theme),'dark')
   await check('settings-dark')

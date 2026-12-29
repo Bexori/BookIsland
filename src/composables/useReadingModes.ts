@@ -185,9 +185,9 @@ export interface UseReadingModesOptions {
   onLyricSeek?: (range: Range) => void
 }
 
-const REDUCED_DEFAULT_KEY = 'lightread-reading-mode-reduced-default'
+const REDUCED_DEFAULT_KEY = 'bookisland-reading-mode-reduced-default'
 /** 调暗改为对所有主题生效 (docs/reader-panels.md §4): 一次性清掉此前在非暖色主题下看不到的调暗值 */
-const DIM_GENERAL_KEY = 'lightread-dim-general'
+const DIM_GENERAL_KEY = 'bookisland-dim-general'
 const ACTIVITY_THROTTLE_MS = 10000
 const REMINDER_CHECK_MS = 30000
 

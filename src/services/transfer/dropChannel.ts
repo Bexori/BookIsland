@@ -1,7 +1,7 @@
 /**
  * 互传 · 临时取件码 (不需要登录, sync.jiangshu.ai /v1/drops, 见 docs/device-transfer.md).
  * 发送方拿到 6 位取件码; 接收方输入取件码 / 扫码 / 打开链接取件.
- * 服务端不按设备列条目: 本机发出的与取到的都只记在本机 (localStorage `lightread-transfer-drops`).
+ * 服务端不按设备列条目: 本机发出的与取到的都只记在本机 (localStorage `bookisland-transfer-drops`).
  */
 import { defaultTransport, downloadBlob, jsonCall, uploadBlob, type Transport } from './http.ts'
 import { normalizeCode, parseItem, validateSend } from './model.ts'
@@ -24,7 +24,7 @@ export interface DropStore {
   save(items: TransferItem[]): void
 }
 
-const STORE_KEY = 'lightread-transfer-drops'
+const STORE_KEY = 'bookisland-transfer-drops'
 /** 本机记录最多保留条数与时长 */
 const KEEP_COUNT = 50
 const KEEP_MS = 7 * DAY_MS

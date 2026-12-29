@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Inherited automation is not enabled for BookIsland.
+echo 'Legacy automation disabled; use the BookIsland manual workflow.' >&2
+exit 2
 # 轻阅三天一次的反馈处理 (2026-11-19 用户要求): 拉应用内反馈 + 逐单队列启用前的 GitHub open issue,
 # 在独立 worktree 里让 Claude 修 bug、评估功能需求, 报告写到 ~/.local/state/lightread-feedback-review/<日期>/report.md。
 # 不推送、不发版; 修复留在本地分支 feedback-review/<日期>, 由作者确认后合并。

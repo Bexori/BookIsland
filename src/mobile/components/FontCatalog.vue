@@ -71,6 +71,7 @@ async function open(url: string) {
 <template>
   <AppModal :title="t('fontCatalog.title')" :description="t('fontCatalog.hint')" @close="emit('close')">
     <div class="font-catalog">
+      <p v-if="!FONT_RESOURCES.length" class="font-note">{{ t('services.fontUnavailable') }}</p>
       <p v-if="error" class="font-error" role="alert">{{ error }}</p>
       <section class="font-local" aria-labelledby="font-local-title">
         <div class="font-official">

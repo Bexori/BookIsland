@@ -27,12 +27,13 @@ const upload = args.includes('--upload')
 if (ipa && appStore) throw new Error('--ipa 与 --app-store 只能选一个')
 if (upload && !appStore) throw new Error('--upload 只用于 --app-store')
 if ((ipa || appStore) && driver) throw new Error('真机包不能带遥控通道 (--driver 只用于模拟器验收)')
-const TEAM = process.env.IOS_TEAM_ID || '3HNKBKJ59V'
-const PROFILE = process.env.IOS_PROFILE_NAME || 'LightRead App Store'
-const BUNDLE_ID = 'com.yzfly.lightread'
+const TEAM = process.env.IOS_TEAM_ID || ''
+const PROFILE = process.env.IOS_PROFILE_NAME || ''
+const BUNDLE_ID = 'com.bexori.bookisland'
+if (appStore && (!TEAM || !PROFILE)) throw new Error('Set your own IOS_TEAM_ID and IOS_PROFILE_NAME before distribution.')
 const env = { ...process.env }
-if (driver) env.LIGHTREAD_E2E_DRIVER = driver
-else delete env.LIGHTREAD_E2E_DRIVER
+if (driver) env.BOOKISLAND_E2E_DRIVER = driver
+else delete env.BOOKISLAND_E2E_DRIVER
 
 // Tauri CLI 调 xcodebuild 时不透传环境变量, 只设环境变量不够: 用同名包装脚本带进去。
 //  - xcode-select 仍指向命令行工具时 (切换需要管理员密码), 把构建指到 Xcode;
@@ -42,18 +43,18 @@ const selected = execFileSync('xcode-select', ['-p'], { encoding: 'utf8' }).trim
 const exported = {}
 if (!selected.includes('.app/') && existsSync(xcode)) exported.DEVELOPER_DIR = xcode
 if (ipa) {
-  exported.XCODE_XCCONFIG_FILE = join(tmpdir(), 'lightread-ios-unsigned.xcconfig')
+  exported.XCODE_XCCONFIG_FILE = join(tmpdir(), 'bookisland-ios-unsigned.xcconfig')
   writeFileSync(exported.XCODE_XCCONFIG_FILE, 'CODE_SIGNING_ALLOWED = NO\nCODE_SIGNING_REQUIRED = NO\nCODE_SIGN_IDENTITY =\nCODE_SIGN_STYLE = Manual\nCODE_SIGN_ENTITLEMENTS =\nDEVELOPMENT_TEAM =\nPROVISIONING_PROFILE_SPECIFIER =\n')
 }
 if (appStore) {
   if (upload && !['APPLE_API_KEY', 'APPLE_API_ISSUER', 'APPLE_API_KEY_PATH'].every(k => env[k])) throw new Error('--upload 需要 APPLE_API_KEY / APPLE_API_ISSUER / APPLE_API_KEY_PATH')
   // 手动签名: 不依赖 Xcode 里登录的 Apple ID
-  exported.XCODE_XCCONFIG_FILE = join(tmpdir(), 'lightread-ios-appstore.xcconfig')
+  exported.XCODE_XCCONFIG_FILE = join(tmpdir(), 'bookisland-ios-appstore.xcconfig')
   writeFileSync(exported.XCODE_XCCONFIG_FILE, `CODE_SIGN_STYLE = Manual\nDEVELOPMENT_TEAM = ${TEAM}\nCODE_SIGN_IDENTITY = Apple Distribution\nPROVISIONING_PROFILE_SPECIFIER = ${PROFILE}\n`)
   env.APPLE_DEVELOPMENT_TEAM = TEAM
 }
 if (Object.keys(exported).length) {
-  const dir = join(tmpdir(), 'lightread-xcode-tools')
+  const dir = join(tmpdir(), 'bookisland-xcode-tools')
   rmSync(dir, { recursive: true, force: true })
   mkdirSync(dir, { recursive: true })
   const exports = Object.entries(exported).map(([key, value]) => `export ${key}='${value}'\n`).join('')
@@ -92,12 +93,12 @@ for (const file of readdirSync(iconSet).filter(file => file.endsWith('.png'))) {
 console.log(`${icons.length} 个应用图标与 ${iconSource} 一致`)
 if (appStore) {
   // Tauri 的导出一步按自动签名生成 ExportOptions, 与手动签名对不上; 只借它构建与归档, 导出自己做。
-  const archive = join(project, 'build/lightread_iOS.xcarchive')
+  const archive = join(project, 'build/bookisland_iOS.xcarchive')
   rmSync(archive, { recursive: true, force: true })
   try {
     run('npx', ['tauri', 'ios', 'build', '--target', 'aarch64', '--ci', '--export-method', 'app-store-connect'])
   } catch (error) {
-    if (!existsSync(join(archive, 'Products/Applications/LightRead.app'))) throw error
+    if (!existsSync(join(archive, 'Products/Applications/BookIsland.app'))) throw error
     console.log('\n(Tauri 的导出失败不影响: 归档已生成, 下面用手动签名的导出选项重新导出)')
   }
   const version = JSON.parse(readFileSync('src-tauri/tauri.ios.conf.json', 'utf8')).version
@@ -115,7 +116,7 @@ if (appStore) {
 </dict></plist>
 `
   const exportTo = (destination, dir) => {
-    const plist = join(tmpdir(), `lightread-ios-export-${destination}.plist`)
+    const plist = join(tmpdir(), `bookisland-ios-export-${destination}.plist`)
     writeFileSync(plist, options(destination))
     rmSync(dir, { recursive: true, force: true })
     const auth = destination === 'upload'
@@ -125,9 +126,9 @@ if (appStore) {
   }
   const outDir = join(project, 'build/appstore')
   exportTo('export', outDir)
-  const out = join(process.cwd(), project, `build/LightRead_app-v${version}_ios_appstore.ipa`)
+  const out = join(process.cwd(), project, `build/BookIsland_app-v${version}_ios_appstore.ipa`)
   rmSync(out, { force: true })
-  cpSync(join(outDir, 'LightRead.ipa'), out)
+  cpSync(join(outDir, 'BookIsland.ipa'), out)
   console.log(`\n${out}  (${(statSync(out).size / 1048576).toFixed(1)} MB, App Store 签名)`)
   if (upload) {
     exportTo('upload', join(project, 'build/appstore-upload'))
@@ -138,20 +139,20 @@ if (appStore) {
 if (ipa) {
   // Tauri 的真机构建固定走 build → archive → 签名导出。上面的 xcconfig 关掉签名让前两步通过,
   // 导出一步必然失败 (没有证书), 从归档里取出 .app 自己装成 IPA。
-  const archive = join(project, 'build/lightread_iOS.xcarchive')
+  const archive = join(project, 'build/bookisland_iOS.xcarchive')
   rmSync(archive, { recursive: true, force: true })
   try {
     run('npx', ['tauri', 'ios', 'build', '--target', 'aarch64', '--ci'])
   } catch (error) {
-    if (!existsSync(join(archive, 'Products/Applications/LightRead.app'))) throw error
+    if (!existsSync(join(archive, 'Products/Applications/BookIsland.app'))) throw error
     console.log('\n(签名导出失败属预期: 没有证书。继续打未签名 IPA)')
   }
   const version = JSON.parse(readFileSync('src-tauri/tauri.ios.conf.json', 'utf8')).version
-  const stage = join(tmpdir(), 'lightread-ios-ipa')
+  const stage = join(tmpdir(), 'bookisland-ios-ipa')
   rmSync(stage, { recursive: true, force: true })
   mkdirSync(join(stage, 'Payload'), { recursive: true })
-  cpSync(join(archive, 'Products/Applications/LightRead.app'), join(stage, 'Payload/LightRead.app'), { recursive: true, verbatimSymlinks: true })
-  const out = join(process.cwd(), project, `build/LightRead_app-v${version}_ios_unsigned.ipa`)
+  cpSync(join(archive, 'Products/Applications/BookIsland.app'), join(stage, 'Payload/BookIsland.app'), { recursive: true, verbatimSymlinks: true })
+  const out = join(process.cwd(), project, `build/BookIsland_app-v${version}_ios_unsigned.ipa`)
   rmSync(out, { force: true })
   execFileSync('zip', ['-qry', out, 'Payload'], { cwd: stage, stdio: 'inherit' })
   rmSync(stage, { recursive: true, force: true })
@@ -161,4 +162,4 @@ if (ipa) {
 // Tauri 把产物改名到 build/arm64-sim, 目标已存在时会报 "Directory not empty"
 rmSync(join(project, 'build/arm64-sim'), { recursive: true, force: true })
 run('npx', ['tauri', 'ios', 'build', '--debug', '--target', 'aarch64-sim', '--ci'])
-console.log(`\n${project}/build/arm64-sim/LightRead.app${driver ? `  (含遥控通道 ${driver}, 仅供验收)` : ''}`)
+console.log(`\n${project}/build/arm64-sim/BookIsland.app${driver ? `  (含遥控通道 ${driver}, 仅供验收)` : ''}`)

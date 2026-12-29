@@ -6,7 +6,7 @@ import { UPDATE_REPO, UPDATE_NAMESPACE, UPDATE_MIRROR_ENABLED } from '../../serv
  *  - 桌面端经 Rust HTTP (支持代理), Web 端直接 fetch (GitHub / GitCode API 均允许 CORS)
  *  - 结果缓存 6 小时, 避免每次打开设置页都请求
  *  - 应用内下载安装: 桌面在内存里下载后写入「下载」文件夹; 安卓由 Rust 流式写入应用缓存
- *    (src-tauri/src/app_update.rs), 校验后经 MainActivity 的 window.LightReadUpdater 拉起系统安装器
+ *    (src-tauri/src/app_update.rs), 校验后经 MainActivity 的 window.BookIslandUpdater 拉起系统安装器
  *  - 网页版下载安装包前快速探测 GitHub, 慢或不通就打开 GitCode 镜像
  */
 import { isIosApp } from '../../services/iosShell.ts'
@@ -217,7 +217,7 @@ function isAppRelease(release: any): boolean {
 function completeAppAssets(assets: unknown): boolean {
   if (!Array.isArray(assets)) return false
   const names = assets.filter(a => a?.type !== 'source' && typeof a?.name === 'string').map(a => a.name)
-  return names.includes(CHECKSUM_FILE) && names.some(name => /^LightRead_.*_android_arm64\.apk$/.test(name))
+  return names.includes(CHECKSUM_FILE) && names.some(name => /^BookIsland_.*_android_arm64\.apk$/.test(name))
 }
 const SAFE_NAME = /^[^/\\?#]+$/
 
@@ -486,7 +486,7 @@ const isAndroid = () => /Android/i.test(navigator.userAgent)
 /** 安卓应用里 MainActivity 注入的安装桥; 其他平台 (含手机浏览器) 为 null */
 function androidUpdater(): AndroidUpdaterBridge | null {
   if (!isTauri() || !isAndroid()) return null
-  return (globalThis as { LightReadUpdater?: AndroidUpdaterBridge }).LightReadUpdater ?? null
+  return (globalThis as { BookIslandUpdater?: AndroidUpdaterBridge }).BookIslandUpdater ?? null
 }
 
 /** 支持应用内下载安装: 桌面端, 以及带安装桥的安卓应用。iOS 只能由 TestFlight / App Store 更新 */
@@ -735,7 +735,7 @@ export function resumePendingInstall(): boolean {
   }
 }
 
-/** 安卓: 用户从设置页开完权限回到轻阅 (或被系统重启) 后, 自动接着打开安装 */
+/** 安卓: 用户从设置页开完权限回到书屿 (或被系统重启) 后, 自动接着打开安装 */
 export function watchPendingInstall(): () => void {
   if (!androidUpdater()) return () => {}
   const check = () => {

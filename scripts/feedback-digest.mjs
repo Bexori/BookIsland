@@ -5,7 +5,7 @@
 //   node scripts/feedback-digest.mjs --logs <目录>   # 同时下载附带的诊断日志 (zip), 每条一个文件
 //   node scripts/feedback-digest.mjs --json          # 原始 JSON
 //   node scripts/feedback-digest.mjs --mark-seen     # 列完把这些反馈标为「已看」(不会自动动手改代码)
-// 管理员令牌: 环境变量 LIGHTREAD_ADMIN_TOKEN, 否则读 ~/.config/lightread/stats-admin-token (值不输出)。
+// 管理员令牌: 环境变量 BOOKISLAND_ADMIN_TOKEN, 否则读 ~/.config/bookisland/stats-admin-token (值不输出)。
 // 接口见 docs/account-api.md「读者反馈」; 管理页 https://sync.jiangshu.ai/admin 也能看和改状态。
 import { readFile, mkdir, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -18,10 +18,11 @@ const opt = name => {
   return i >= 0 ? args[i + 1] : undefined
 }
 
-const API = (process.env.LIGHTREAD_SYNC_API || 'https://sync.jiangshu.ai').replace(/\/+$/, '')
-const token = (process.env.LIGHTREAD_ADMIN_TOKEN || await readFile(join(homedir(), '.config/lightread/stats-admin-token'), 'utf8').catch(() => '')).trim()
+const API = (process.env.BOOKISLAND_SYNC_API || '').replace(/\/+$/, '')
+if (!API || new URL(API).hostname.endsWith('jiangshu.ai')) throw new Error('Configure your own BookIsland service URL first. Original-project service is disabled.')
+const token = (process.env.BOOKISLAND_ADMIN_TOKEN || await readFile(join(homedir(), '.config/bookisland/stats-admin-token'), 'utf8').catch(() => '')).trim()
 if (!token) {
-  console.error('缺少管理员令牌: 设置 LIGHTREAD_ADMIN_TOKEN 或写入 ~/.config/lightread/stats-admin-token')
+  console.error('缺少管理员令牌: 设置 BOOKISLAND_ADMIN_TOKEN 或写入 ~/.config/bookisland/stats-admin-token')
   process.exit(2)
 }
 const auth = { authorization: `Bearer ${token}` }

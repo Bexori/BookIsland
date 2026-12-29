@@ -8,7 +8,7 @@ import {
   type DjDay, type DjLevelIdx, type DjState, type DjStore,
 } from './usageStatsCore.ts'
 
-const KEY = 'lightread-dj-daily'
+const KEY = 'bookisland-dj-daily'
 
 function storage(): Storage | null {
   try { return typeof localStorage === 'undefined' ? null : localStorage } catch { return null }

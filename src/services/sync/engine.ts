@@ -40,6 +40,7 @@ export interface SyncDeps {
   /** 删除本地书籍 (默认 storage.deleteBook; 应用里换成会清理论文 Agent 数据的 store 动作) */
   deleteBook?: (id: string) => Promise<void>
   /** 每日阅读记录 (不提供则不读写本地记录, 远端已有的记录照样合并保留) */
+  listeningLog?: ReadingLogSyncPort
   readingLog?: ReadingLogSyncPort
   /**
    * 应用设置 (不提供 = 本机关闭了「同步设置」: 不发出本机设置也不落地, 远端已有的设置照样合并转写).
@@ -243,6 +244,7 @@ function newBookMeta(meta: BookMetaVal, progress: ProgressVal, readingSeconds: n
     kind: meta.kind,
     readingSeconds: Math.max(0, Math.round(readingSeconds)),
   }
+  if (meta.readingStatus !== undefined) out.readingStatus = meta.readingStatus
   if (meta.description !== undefined) out.description = meta.description
   if (meta.language !== undefined) out.language = meta.language
   if (meta.source !== undefined) out.source = meta.source
@@ -356,7 +358,7 @@ export async function runSync(deps: SyncDeps): Promise<SyncResult> {
     { deviceId, now: stampNow, deviceName: deps.deviceName, app: deps.app },
   )
   // 每日阅读记录: 本地行按 id→hash 聚合成 设备→日期→hash→秒, 与基线一起并入本机文档
-  const hashById = deps.readingLog ? await store.getHashes() : new Map<string, string>()
+  const hashById = (deps.readingLog || deps.listeningLog) ? await store.getHashes() : new Map<string, string>()
   const logRows: ReadingLogRow[] = deps.readingLog ? await deps.readingLog.list() : []
   const localLog = aggregateReadingLog(logRows, hashById)
   // 私密书在本机新读的时长不发出 (文档里只保留基线已有的值); 落地时仍按完整的本地记录比较, 不会重复补记
@@ -365,6 +367,12 @@ export async function runSync(deps: SyncDeps): Promise<SyncResult> {
   const ownLog = mergeReadingLog(baseline?.doc.readingLog, aggregateReadingLog(
     logRows.filter(r => !(r.hash && scan.privateHashes.has(r.hash))), publicHashById))
   if (ownLog) localDoc.readingLog = ownLog
+  const listenRows: ReadingLogRow[] = deps.listeningLog ? await deps.listeningLog.list() : []
+  const localListenLog = aggregateReadingLog(listenRows, hashById)
+  // 私密书在本机新读的时长不发出 (文档里只保留基线已有的值); 落地时仍按完整的本地记录比较, 不会重复补记
+  const ownListenLog = mergeReadingLog(baseline?.doc.listeningLog, aggregateReadingLog(
+    listenRows.filter(r => !(r.hash && scan.privateHashes.has(r.hash))), publicHashById))
+  if (ownListenLog) localDoc.listeningLog = ownListenLog
   // 设置: 本机各项 (按修改时间打 stamp) 与基线里已知的设置一起并入本机文档
   const localSettings = deps.settings ? await deps.settings.read() : null
   const ownSettings = mergeSettingRegs(
@@ -567,6 +575,25 @@ export async function runSync(deps: SyncDeps): Promise<SyncResult> {
         if (h && row.title && !titleOfHash.has(h)) titleOfHash.set(h, row.title)
       }
       await deps.readingLog.addSynced(landing.map(e => {
+        const meta = merged.books[e.hash]?.meta.value ?? local.books[e.hash]?.meta
+        return {
+          ...e,
+          title: meta?.title ?? titleOfHash.get(e.hash) ?? '',
+          kind: meta?.kind === 'paper' ? 'paper' as const : 'book' as const,
+        }
+      }))
+    }
+  }
+
+  if (deps.listeningLog) {
+    const landing = planReadingLogLanding(merged.listeningLog, localListenLog)
+    if (landing.length) {
+      const titleOfHash = new Map<string, string>()
+      for (const row of listenRows) {
+        const h = row.hash ?? (row.bookId ? hashById.get(row.bookId) : undefined)
+        if (h && row.title && !titleOfHash.has(h)) titleOfHash.set(h, row.title)
+      }
+      await deps.listeningLog.addSynced(landing.map(e => {
         const meta = merged.books[e.hash]?.meta.value ?? local.books[e.hash]?.meta
         return {
           ...e,

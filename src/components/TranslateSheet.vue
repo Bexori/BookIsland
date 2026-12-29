@@ -164,8 +164,8 @@ onBeforeUnmount(() => abort?.abort())
           <p>{{ failureText }}</p>
           <p v-if="failure === 'failed' && failureDetail" class="ts-detail">{{ failureDetail }}</p>
           <div class="ts-failure-actions">
-            <button v-if="failure === 'login'" class="btn btn-sm btn-primary" @click="goSettings('sync')">{{ t('translate.login') }}</button>
-            <button v-if="failure === 'login' || failure === 'quota' || failure === 'budget'" class="btn btn-sm" @click="goSettings('ai')">{{ t('translate.useOwnKey') }}</button>
+            <button v-if="failure === 'login'" class="btn btn-sm btn-primary" @click="goSettings('ai')">{{ t('translate.login') }}</button>
+            <button v-if="failure === 'quota' || failure === 'budget'" class="btn btn-sm" @click="goSettings('ai')">{{ t('translate.useOwnKey') }}</button>
             <button v-if="failure === 'failed' || failure === 'rate'" class="btn btn-sm" @click="run">{{ t('translate.retry') }}</button>
           </div>
         </div>

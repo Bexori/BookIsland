@@ -20,6 +20,7 @@ export interface Reg<T> {
 
 /** 书的可同步元数据 (不含进度与时长) */
 export interface BookMetaVal {
+  readingStatus?: BookMeta['readingStatus']
   title: string
   author: string
   format: BookMeta['format']
@@ -95,6 +96,7 @@ export interface SyncDoc {
    * 每日阅读记录. G-Counter: 设备 → 日期 (该设备本地时区的 YYYY-MM-DD) → 书的 hash →
    * 该设备当天在该书上贡献的秒数; 合并取每个叶子的较大值. 可选: 旧客户端写的文档没有此字段.
    */
+  listeningLog?: ReadingLogDoc
   readingLog?: ReadingLogDoc
   /**
    * 应用设置 (见 settingsSync.ts 与 docs/sync.md「设置同步」). 键为设置路径 ('reader.fontSize'、'webdavUrl'),
@@ -170,7 +172,7 @@ export type ApplyOp =
   | { op: 'deleteSource'; key: string }
 
 /**
- * 同步后端. WebDAV 与 (第二步的) 轻阅账号各实现一份.
+ * 同步后端. WebDAV 与 (第二步的) 书屿账号各实现一份.
  * 文件名: `<hash>` 为书籍文件, `<hash>.cover` 为封面.
  */
 export interface SyncRemote {

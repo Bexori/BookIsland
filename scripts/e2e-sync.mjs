@@ -11,7 +11,7 @@ import { chromium } from 'playwright'
 
 const APP = (process.env.E2E_BASE ?? 'http://localhost:4173/').replace(/\/?$/, '/')
 const DAV_PORT = Number(process.env.E2E_DAV_PORT ?? 8089)
-const root = mkdtempSync(join(tmpdir(), 'lightread-dav-'))
+const root = mkdtempSync(join(tmpdir(), 'bookisland-dav-'))
 
 // ---- 最小 WebDAV 服务 (Basic u:p, 带 CORS) ----
 const cors = {
@@ -65,7 +65,7 @@ await new Promise(r => dav.listen(DAV_PORT, r))
 mkdirSync(join(root, 'dav'))
 
 // ---- 测试书 ----
-const TMP = mkdtempSync(join(tmpdir(), 'lightread-sync-'))
+const TMP = mkdtempSync(join(tmpdir(), 'bookisland-sync-'))
 const txtPath = join(TMP, '同步测试.txt')
 writeFileSync(txtPath, '第一章 起\n\n' + '同步测试正文。\n'.repeat(200), 'utf-8')
 
@@ -82,8 +82,8 @@ async function device(name, preset = true) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } })
   if (preset) {
     await context.addInitScript(s => {
-      const raw = localStorage.getItem('lightread-settings')
-      if (!raw) localStorage.setItem('lightread-settings', JSON.stringify(s))
+      const raw = localStorage.getItem('bookisland-settings')
+      if (!raw) localStorage.setItem('bookisland-settings', JSON.stringify(s))
     }, settings)
   }
   const page = await context.newPage()
@@ -95,7 +95,7 @@ async function device(name, preset = true) {
 /** 在页面里直接读写 IndexedDB (lightread 库) */
 const idb = (page, fn, arg) => page.evaluate(async ([src, a]) => {
   const db = await new Promise((ok, err) => {
-    const r = indexedDB.open('lightread')
+    const r = indexedDB.open('bookisland')
     r.onsuccess = () => ok(r.result)
     r.onerror = () => err(r.error)
   })
@@ -170,7 +170,7 @@ try {
   const davError = B.locator('#dav-error')
   await davError.waitFor({ timeout: 10000 })
   assert((await davError.textContent()).includes('应用密码'), `密码错误时应提示改用应用密码: ${await davError.textContent()}`)
-  assert(!(await B.evaluate(() => JSON.parse(localStorage.getItem('lightread-settings') || '{}').webdavUrl)), '校验失败不应保存配置')
+  assert(!(await B.evaluate(() => JSON.parse(localStorage.getItem('bookisland-settings') || '{}').webdavUrl)), '校验失败不应保存配置')
   ok('B 填错密码: 不保存配置, 提示改用应用密码')
   await B.getByLabel('密码', { exact: true }).fill('p')
   await B.getByRole('button', { name: '连接', exact: true }).click()

@@ -21,15 +21,15 @@ const API = `http://127.0.0.1:${API_PORT}`
 const SHOTS = process.env.E2E_SHOTS ?? ''
 
 // ---- 本地同步服务 ----
-const persist = mkdtempSync(join(tmpdir(), 'lightread-transfer-api-'))
+const persist = mkdtempSync(join(tmpdir(), 'bookisland-transfer-api-'))
 const wranglerArgs = ['-c', 'sync-server/wrangler.jsonc', '--persist-to', persist]
-execFileSync('npx', ['wrangler', 'd1', 'execute', 'lightread-sync', '--local', ...wranglerArgs,
+execFileSync('npx', ['wrangler', 'd1', 'execute', 'bookisland-sync', '--local', ...wranglerArgs,
   '--file', 'sync-server/schema.sql'], { stdio: 'ignore' })
 const server = spawn('npx', ['wrangler', 'dev', ...wranglerArgs, '--port', String(API_PORT),
   '--ip', '127.0.0.1', '--var', 'DEV_EXPOSE_CODE:1'], { stdio: 'ignore', detached: true })
 
 // ---- 最小 WebDAV (同 e2e-sync.mjs, 另支持 DELETE) ----
-const davRoot = mkdtempSync(join(tmpdir(), 'lightread-transfer-dav-'))
+const davRoot = mkdtempSync(join(tmpdir(), 'bookisland-transfer-dav-'))
 const cors = {
   'access-control-allow-origin': '*',
   'access-control-allow-methods': 'GET,HEAD,PUT,DELETE,MKCOL,PROPFIND,OPTIONS',
@@ -89,7 +89,7 @@ for (let i = 0; ; i++) {
 }
 
 // ---- 测试书 (最小合法 EPUB) ----
-const TMP = mkdtempSync(join(tmpdir(), 'lightread-transfer-'))
+const TMP = mkdtempSync(join(tmpdir(), 'bookisland-transfer-'))
 const BOOK_TITLE = '互传测试书'
 const epubPath = join(TMP, 'transfer-test.epub')
 writeFileSync(epubPath, Buffer.from(zipSync({
@@ -110,11 +110,11 @@ const errors = []
 async function device(name, { viewport = { width: 1280, height: 800 }, settings, scheme = 'light', transfer = true } = {}) {
   const context = await browser.newContext({ viewport, colorScheme: scheme, acceptDownloads: true })
   await context.addInitScript(([api, s, on]) => {
-    localStorage.setItem('lightread-sync-api', api)
-    const raw = localStorage.getItem('lightread-settings')
+    localStorage.setItem('bookisland-sync-api', api)
+    const raw = localStorage.getItem('bookisland-settings')
     const cur = raw ? JSON.parse(raw) : (s ?? {})
     if (on) cur.features = { ...(cur.features ?? {}), transfer: true }
-    if (raw || s || on) localStorage.setItem('lightread-settings', JSON.stringify(cur))
+    if (raw || s || on) localStorage.setItem('bookisland-settings', JSON.stringify(cur))
   }, [API, settings ?? null, transfer])
   const page = await context.newPage()
   page.on('pageerror', e => errors.push(`[${name}] ${e.message}`))
@@ -123,7 +123,7 @@ async function device(name, { viewport = { width: 1280, height: 800 }, settings,
 }
 
 const listBooks = page => page.evaluate(() => new Promise((ok, err) => {
-  const r = indexedDB.open('lightread')
+  const r = indexedDB.open('bookisland')
   r.onerror = () => err(r.error)
   r.onsuccess = () => {
     const req = r.result.transaction('books').objectStore('books').getAll()
@@ -173,7 +173,7 @@ try {
   await Z.context().close()
   ok('互传默认关闭: 侧栏无入口, 互传页提示开启; 点「开启互传」后页面与侧栏入口出现')
 
-  // ---------------- 轻阅账号 ----------------
+  // ---------------- 书屿账号 ----------------
   const A = await device('A')
   const B = await device('B')
 

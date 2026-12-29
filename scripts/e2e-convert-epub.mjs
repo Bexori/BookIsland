@@ -63,7 +63,7 @@ export function makeFb2() {
     <lang>zh</lang>
   </title-info>
   <document-info><author><nickname>LightRead</nickname></author><id>fb2-convert-e2e</id><version>1.0</version></document-info>
-  <publish-info><publisher>轻阅测试社</publisher></publish-info>
+  <publish-info><publisher>书屿测试社</publisher></publish-info>
 </description>
 <body>
   <title><p>FB2 转换样本</p></title>
@@ -152,7 +152,7 @@ async function main() {
   /** IndexedDB 原始读写 (lightread 库) */
   const idb = (fn, arg) => page.evaluate(async ({ src, arg }) => {
     const db = await new Promise((resolve, reject) => {
-      const req = indexedDB.open('lightread')
+      const req = indexedDB.open('bookisland')
       req.onsuccess = () => resolve(req.result)
       req.onerror = () => reject(req.error)
     })

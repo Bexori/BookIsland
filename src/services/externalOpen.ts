@@ -11,16 +11,16 @@ let rerun = false
 
 declare global {
   interface Window {
-    /** Android: MainActivity.kt 把「用轻阅打开」的文件拷进 cache/open-inbox/ 后交出路径 (JSON 数组) */
-    LightReadOpen?: { take(): string }
-    __lightreadOpenFiles?: () => void
+    /** Android: MainActivity.kt 把「用书屿打开」的文件拷进 cache/open-inbox/ 后交出路径 (JSON 数组) */
+    BookIslandOpen?: { take(): string }
+    __bookislandOpenFiles?: () => void
   }
 }
 
 /** 系统交来的文件: 桌面 / iOS 由 Rust 排队, Android 由 MainActivity 拷好副本 */
 async function takeOpenFiles(): Promise<string[]> {
   const paths = await invoke<string[]>('take_open_files')
-  const android = window.LightReadOpen?.take()
+  const android = window.BookIslandOpen?.take()
   return android ? [...paths, ...(JSON.parse(android) as string[])] : paths
 }
 
@@ -75,10 +75,10 @@ async function drainOpenFiles(router: Router) {
 /** 同时覆盖冷启动和应用已运行时的系统文件打开事件。 */
 export async function startExternalOpen(router: Router): Promise<UnlistenFn> {
   const unlisten = await listen('open-files', () => drainOpenFiles(router))
-  window.__lightreadOpenFiles = () => { void drainOpenFiles(router) }
+  window.__bookislandOpenFiles = () => { void drainOpenFiles(router) }
   await drainOpenFiles(router)
   return () => {
     unlisten()
-    delete window.__lightreadOpenFiles
+    delete window.__bookislandOpenFiles
   }
 }

@@ -19,3 +19,7 @@
 ## 其他组件
 
 阅读、PDF、字体、语音及其他能力继承或使用多个开源组件，例如 foliate-js、MuPDF、PDFium、BabelDOC、jieba 和相关字体。请保留仓库中既有的组件许可证；字体和部分原生组件许可证由现有构建脚本一起分发。各组件的具体许可应以它们随附文件为准。
+
+## Windows 安装模板
+
+Windows 安装模板基于 Tauri CLI 2.11.4 的 NSIS 模板作兼容修改，按其 MIT 许可保留来源及声明，见 [安装模板说明](src-tauri/installer/README.md)与[许可原文](src-tauri/installer/LICENSE-MIT)。

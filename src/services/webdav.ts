@@ -3,14 +3,14 @@
  * 桌面 / 安卓走原生请求无跨域限制; 网页版见 webdavProviders.ts 的中转说明.
  */
 import { fetchRemote, type RequestAuth } from './net'
-import { exportBackup, importBackup } from './backup'
+import { exportBackup, prepareBackup, type PreparedBackup, type MigrationResult } from './backup'
 import { useSettings } from '../stores/settings'
 import { isTauri } from '../storage/types'
 import { t } from '../i18n'
 import { candidateUrls, providerOf, type WebdavProviderId } from './webdavProviders'
 
 const FOLDER = 'LightRead'
-const FILE = 'lightread-backup.zip'
+const FILE = 'bookisland-backup.zip'
 
 const PROPFIND_BODY =
   '<?xml version="1.0" encoding="utf-8"?>' +
@@ -125,7 +125,7 @@ export async function testWebdav(): Promise<{ size: number; modified: string } |
 /** 备份到云端 */
 export async function backupToWebdav(onProgress?: (msg: string) => void): Promise<void> {
   const { base, auth } = davConfig()
-  const blob = await exportBackup(onProgress)
+  const blob = await exportBackup(onProgress, {excludePrivate:true})
   onProgress?.(t('webdav.creatingFolder'))
   await davFetch(`${base}/${FOLDER}`, auth, { method: 'MKCOL', raw: true })
   onProgress?.(t('webdav.uploadingBackup', { size: (blob.size / 1024 / 1024).toFixed(1) }))
@@ -151,14 +151,18 @@ export async function webdavBackupInfo(): Promise<{ size: number; modified: stri
 }
 
 /** 从云端恢复 (增量合并, 已有书籍跳过) */
-export async function restoreFromWebdav(
+export async function prepareWebdavRestore(
   onProgress?: (msg: string) => void,
-): Promise<{ books: number; annotations: number; sources: number }> {
+): Promise<PreparedBackup> {
   const { base, auth } = davConfig()
   onProgress?.(t('webdav.downloadingBackup'))
   const res = await davFetch(backupUrl(base), auth, { raw: true })
   if (res.status === 404) throw new Error(t('webdav.noBackup'))
   if (res.status >= 400) throw new Error(t('sync.err.http', { status: res.status }))
   const blob = await res.blob().catch(unreachable)
-  return importBackup(new File([blob], FILE), onProgress)
+  return prepareBackup(new File([blob], FILE), onProgress)
+}
+
+export async function restoreFromWebdav(onProgress?: (msg:string)=>void): Promise<MigrationResult> {
+  return (await prepareWebdavRestore(onProgress)).restore({applySettings:false},onProgress)
 }

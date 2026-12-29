@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import { fitFixedMobiPage } from '../../services/fixedMobiPage'
+import { formatListeningElapsed } from '../../services/listeningMeter'
+import { journalProgress, recoverBookProgress } from '../../services/progressRecovery'
 import SpeechStatus from '../../components/SpeechStatus.vue'
 defineOptions({ name: 'ReaderView' })
-import { restoreReader } from '../../services/restoreReader'
+import { restoreReader, waitForReaderPaint } from '../../services/restoreReader'
 import { engineDensity } from '../services/dianjingDensity.ts'
 import AppSelect from '../../components/AppSelect.vue'
 import AppModal from '../../components/AppModal.vue'
@@ -47,7 +50,7 @@ import { t } from '../../i18n/index.ts'
 import { siteUrlForRepoPath } from '../../services/siteLinks.ts'
 import { matchesMQ, MQ } from '../../composables/useMediaQuery.ts'
 import { searchBook, type SearchHit } from '../../services/bookSearch.ts'
-import { chatStream, aiConfigured, readerSystemPrompt, explainPrompt, providerById, type AiMessage } from '../../services/ai.ts'
+import { chatStream, aiConfigured, readerSystemPrompt, explainPrompt, providerById, TRIAL_BASE_URL, type AiMessage } from '../../services/ai.ts'
 import TocList, { type TocItem } from '../../components/TocList.vue'
 import ReadingModePanel from '../components/ReadingModePanel.vue'
 import TypographyPanel, { type TypographySection } from '../components/TypographyPanel.vue'
@@ -394,6 +397,7 @@ function aiExplainSelection() {
 
 /** 一键改用内置试用通道 (服务端中转, 免注册免密钥) */
 function useTrialAi() {
+  if (!TRIAL_BASE_URL) return
   const trial = providerById('trial')
   settings.aiProvider = trial.id
   settings.aiBaseUrl = trial.baseUrl
@@ -402,7 +406,7 @@ function useTrialAi() {
 
 async function openRegister() {
   const { openExternal } = await import('../../services/externalLinks')
-  openExternal('https://cloud.siliconflow.cn/i/TxUlXG3u')
+  openExternal('https://cloud.siliconflow.cn/')
 }
 
 function clearAi() {
@@ -427,6 +431,23 @@ let Overlayer: any = null
 let saveTimer: ReturnType<typeof setTimeout> | undefined
 /** 节流中待保存的最新进度 (cfi 字段是要写进 location 的位置: PDF 的电子书形态写原版页码) */
 let pendingProgress: { cfi: string; frac: number } | null = null
+let renderedProgress: { cfi: string; frac: number } | null = null
+function flushPendingProgress() {
+  if (!pendingProgress || loading.value) return
+  const p = pendingProgress; pendingProgress = null
+  clearTimeout(saveTimer); saveTimer = undefined
+  void library.saveProgress(bookId, p.cfi, p.frac).catch(error => console.warn('[save progress]', error))
+}
+function onProgressVisibility() { if (document.hidden) flushPendingProgress() }
+onMounted(() => {
+  document.addEventListener('visibilitychange', onProgressVisibility)
+  window.addEventListener('pagehide', flushPendingProgress)
+})
+onBeforeUnmount(() => {
+  flushPendingProgress()
+  document.removeEventListener('visibilitychange', onProgressVisibility)
+  window.removeEventListener('pagehide', flushPendingProgress)
+})
 
 // ---- PDF 的电子书形态 (重排, docs/plans/pdf-reflow.md) ----
 const isPdf = computed(() => meta.value?.format === 'pdf')
@@ -436,7 +457,7 @@ let reflow: ReflowBook | null = null
 let reflowAbort: AbortController | null = null
 /** 当前读到的原版位置 (页码从 1 起, y 为页内比例) */
 let pdfPos: { page: number; y: number } | null = null
-const reflowLocKey = `lightread-pdf-reflow-loc:${bookId}`
+const reflowLocKey = `bookisland-pdf-reflow-loc:${bookId}`
 
 /** 电子书里某处对应的原版页码与页内高度 (块上的 data-p / data-y) */
 function pdfPosOfRange(range: Range | undefined): { page: number; y: number } | null {
@@ -535,10 +556,19 @@ const readerLayout = computed(() => effectiveReaderLayout({
   maxColumnCount: settings.readerPrefs.maxColumnCount,
   portraitScroll: false, // 自动预设已逐项应用, 不再强制覆盖手动版式
   portrait: portraitView.value,
-  forceSingleColumn: lateModes.value?.forceSingleColumn.value,
+  forceSingleColumn: settings.readerPrefs.pageTurn === 'curl' || lateModes.value?.forceSingleColumn.value,
   forceScrolled: lateModes.value?.forceScrolled.value,
 }))
 const effectiveFlow = computed(() => readerLayout.value.flow)
+const curlFailure = ref('')
+const curlNote = computed(() => {
+  if (settings.readerPrefs.pageTurn !== 'curl') return ''
+  if (fixedLayout.value) return t('reader.curlFixedNote')
+  if (modes.einkActive.value) return t('reader.curlEinkNote')
+  if (effectiveFlow.value !== 'paginated') return t('reader.curlScrollNote')
+  return curlFailure.value ? t('reader.curlFailedNote') : t('reader.curlSelectedNote')
+})
+const horizontalPaging = computed(() => fixedLayout.value || (effectiveFlow.value === 'paginated' && settings.readerPrefs.pageTurn !== 'curl'))
 // 墨水屏等阅读模式会改写正文配色 (纯黑白)
 const themeColors = computed(() => resolveReaderColors(settings.readerPrefs.theme, appDark.value, lateModes.value?.readerStyle.value))
 // 正文主题铺满全屏 (含状态栏下方), 安卓系统栏图标按正文深浅切换
@@ -602,6 +632,10 @@ function applyPrefs() {
     if (modes.einkActive.value) view.renderer.removeAttribute('animated')
     else view.renderer.setAttribute('animated', '')
     const layout = readerLayout.value
+    view.renderer.toggleAttribute('horizontal-turn', horizontalPaging.value)
+    if (prefs.pageTurn === 'curl' && layout.flow === 'paginated' && !modes.einkActive.value && !view.isFixedLayout)
+      view.renderer.setAttribute('page-curl', '')
+    else view.renderer.removeAttribute('page-curl')
     // 先设置书写方向与跨章偏好，渲染器在切换 flow 时按章节方向选择滚动方式。
     const r = view.renderer
     if (!view.isFixedLayout) setRendererAttr(r, 'writing-mode', prefs.writingMode)
@@ -683,13 +717,19 @@ function onRelocate(e: CustomEvent) {
     }
   }
   // 节流而非防抖: 连续 / 自动滚动时 relocate 每 250ms 一次, 防抖会一直等到停下才保存
-  if (loc) pendingProgress = { cfi: loc, frac: frac ?? 0 }
+  if (loc && Number.isFinite(frac)) renderedProgress = { cfi: loc, frac }
+  // Never persist the temporary first page while the saved location is being restored.
+  if (loading.value) return
+  if (loc && Number.isFinite(frac)) {
+    pendingProgress = { cfi: loc, frac }
+    journalProgress(bookId, loc, frac)
+  }
   if (!saveTimer) {
     saveTimer = setTimeout(() => {
       saveTimer = undefined
       const p = pendingProgress
       pendingProgress = null
-      if (p) library.saveProgress(bookId, p.cfi, p.frac)
+      if (p) void library.saveProgress(bookId, p.cfi, p.frac).catch(error => console.warn('[save progress]', error))
     }, 600)
   }
 }
@@ -742,7 +782,7 @@ let secCounts: number[] = []
 let pagesPerScreen = 1
 let pageMeasure: PageMeasure = { key: '', pages: {} }
 let pageSaveTimer: ReturnType<typeof setTimeout> | undefined
-const PAGE_MEASURE_KEY = `lightread-pages:${bookId}`
+const PAGE_MEASURE_KEY = `bookisland-pages:${bookId}`
 /** 目录项落点, 用于算「本章剩几页」(TXT 等一个分节会装多章, 不能按分节算) */
 let tocAnchors: Array<{ index: number; label: string; anchor?: (doc: Document) => Element | Range | null }> = []
 let tocFractions: Array<{ fraction: number; label: string }> = []
@@ -1220,7 +1260,7 @@ watch(autoMotion, () => {
 // ---- 听书 ----
 
 // ---- 听书胶囊: 默认停在页眉留白处 (不挡正文), 可拖到任意位置并记住 ----
-const MINI_POS_KEY = 'lightread-tts-mini-pos'
+const MINI_POS_KEY = 'bookisland-tts-mini-pos'
 /** 胶囊中心点占阅读区宽高的比例; null 为默认停靠位置 */
 const miniPos = ref<{ x: number; y: number } | null>(null)
 try {
@@ -1309,7 +1349,7 @@ const charsPerPage = ref(0)
 const sectionChars = new Map<number, number>()
 const bookCjk = ref(true)
 /** 按引擎分别记语速: 在线 / 离线 / 系统语音快慢差别很大 */
-const paceKey = () => `lightread-tts-pace:${settings.ttsEngine}`
+const paceKey = () => `bookisland-tts-pace:${settings.ttsEngine}`
 const pace = ref<SpeechPace>({ cps: 0, samples: 0 })
 let pausedAt = 0
 let pausedTotal = 0
@@ -1598,7 +1638,7 @@ function highlightListen(range: Range, scroll: boolean | 'force' = true) {
   const doc = range.startContainer.ownerDocument
   const target = view.renderer.getContents?.()?.find((c: any) => c.doc === doc)
   try { target?.overlayer?.add(TTS_MARK, range, drawListenMark, { mark: listenMark.value, padding: 1 }) } catch { /* 叠层未就绪 */ }
-  if (scroll) followText(range, scroll === 'force')
+  if (scroll) return followText(range, scroll === 'force')
 }
 
 // ---- 阅读焦点 (services/readingFocus.ts): 程序把视图移到一段文字时, 落在可读区 38% 的焦点线,
@@ -1644,19 +1684,17 @@ function followText(range: Range, force = false) {
   if (!r) return
   if (!focusFlow()) {
     // 翻页模式: 翻到这句所在的页 (原行为)
-    r.scrollToAnchor?.(range)
-    return
+    return r.scrollToAnchor?.(range)
   }
   if (!force && followHeld(listenSteerAt, performance.now())) return
   const box = r.rangeBox(range)
   if (!box) {
-    r.scrollToAnchor?.(range)
-    return
+    return r.scrollToAnchor?.(range)
   }
   const at = followTarget(box, focusArea())
   if (at == null) return
   const motion = scrollMotion(box.top - at, box.viewport, prefersReducedMotion())
-  void r.scrollToRange(range, { at, ...motion })
+  return r.scrollToRange(range, { at, ...motion })
 }
 
 /**
@@ -1715,7 +1753,7 @@ async function onListenSentence(key: string) {
   pingReadingAuto()
   currentListenKey.value = key
   const { index } = parseKey(key)
-  if (readerVisible.value && !listenDetached.value) {
+  if (readerVisible.value && !listenDetached.value && !view.renderer?.pageCurlAnimating) {
     // 朗读进入下一分节: 翻过去 (跨章连续滚动时它多半已预载在下方, 直接滚过去, 不重新加载);
     // 滚动模式下直接把这句放到焦点线, 不先停在章首再挪一次。读者刚滑过 (4 秒内) 就不去拽
     if (!loadedContent(index) && !(focusFlow() && followHeld(listenSteerAt, performance.now()))) {
@@ -1877,6 +1915,7 @@ async function skipListen(kind: 'sentence' | 'paragraph', dir: 1 | -1) {
 
 /** 回到正在朗读的那一句 (翻页走开后) */
 async function returnToListening() {
+  view?.renderer?.cancelPageCurl?.()
   listenDetached.value = false
   const key = currentListenKey.value
   if (!key) return
@@ -1884,7 +1923,7 @@ async function returnToListening() {
   listenSteerAt = -Infinity
   if (!loadedContent(index)) await goToListenSection(index, pos)
   const range = listenRange(key)
-  if (range) highlightListen(range, 'force')
+  if (range) await highlightListen(range, 'force')
 }
 
 watch(readerVisible, async visible => {
@@ -2154,6 +2193,14 @@ function onRendererUnload(e: Event) {
 }
 
 function onSectionLoad(e: CustomEvent) {
+  if (view?.isFixedLayout) {
+    fitFixedMobiPage(e.detail.doc, meta.value?.format ?? '')
+    // Reserve horizontal gestures for page turning instead of browser history/panning.
+    view.style.touchAction = 'pan-y pinch-zoom'
+    view.style.overscrollBehaviorX = 'none'
+    e.detail.doc.documentElement.style.touchAction = 'pan-y pinch-zoom'
+    e.detail.doc.documentElement.style.overscrollBehaviorX = 'none'
+  }
   // 简繁转换最先做: 打字机 / 点睛读到的已是转换后的文字 (等长替换, 偏移不变)
   try { zh.onSectionLoad(e.detail.doc) } catch { /* 忽略 */ }
   // 双语对照: 同步贴上已缓存的译文 (在定位之前, 不会跳动)
@@ -2248,10 +2295,20 @@ function onSectionLoad(e: CustomEvent) {
     touchStart = null
     if (!st || !t0) return
     const { dx, dy } = trackTouch(st, t0)
+    // Fixed pages do not have the paginator's native horizontal-turn handler.
+    if (view?.isFixedLayout && Math.abs(dx) >= 60 && Math.abs(dx) >= Math.abs(dy) * 1.5) {
+      const sel = doc.getSelection()
+      if (sel && !sel.isCollapsed) return
+      e.stopImmediatePropagation()
+      suppressClickUntil = Date.now() + 700
+      tapGate.cancel()
+      turnPage(dx < 0 ? 'right' : 'left')
+      return
+    }
     // 翻页模式下明显的上下滑动也翻页 (上滑下一页 / 下滑上一页), 单手竖向阅读更顺手;
     // 正在选字 (长按后拖动) 不算。foliate 对竖向滑动本无动作, 但其 touchend 会做
     // 吸附动画, 与翻页动画抢滚动位置, 先拦掉
-    if (effectiveFlow.value === 'paginated' && Math.abs(dy) >= 60 && Math.abs(dy) >= Math.abs(dx) * 1.5) {
+    if (effectiveFlow.value === 'paginated' && !horizontalPaging.value && Math.abs(dy) >= 60 && Math.abs(dy) >= Math.abs(dx) * 1.5) {
       const sel = doc.getSelection()
       if (sel && !sel.isCollapsed) return
       e.stopImmediatePropagation()
@@ -2259,6 +2316,10 @@ function onSectionLoad(e: CustomEvent) {
       tapGate.cancel()
       turnPage(dy < 0 ? 'next' : 'prev')
       return
+    }
+    if (horizontalPaging.value && view?.renderer?.horizontalTurnActive) {
+      interruptTTSForReposition()
+      hideBars()
     }
     if (st.crossed) return
     // 滚动模式也能「翻页」: 明显的左右横滑按一屏滚动 (左滑下一屏 / 右滑上一屏)
@@ -2363,7 +2424,7 @@ function trackTouch(st: TouchTrack, t0: Touch): { dx: number; dy: number } {
 // 即进入下一节, 停在节首继续下滑回到上一节末尾; renderer.next / prev 在边界处切换分节
 function crossSectionBySwipe(st: TouchTrack, dx: number, dy: number, doc: Document | null) {
   // 跨章连续滚动时章与章首尾相接, 原生滚动就能滑过去
-  if (st.crossed || effectiveFlow.value !== 'scrolled' || isContinuous()) return
+  if (view?.isFixedLayout || st.crossed || effectiveFlow.value !== 'scrolled' || isContinuous()) return
   if (Math.abs(dy) < 48 || Math.abs(dy) < Math.abs(dx) * 1.5) return
   const sel = doc?.getSelection()
   if (sel && !sel.isCollapsed) return
@@ -2389,6 +2450,27 @@ function onMarginTouchMove(e: TouchEvent) {
   if (!marginTouch || !t0) return
   const { dx, dy } = trackTouch(marginTouch, t0)
   crossSectionBySwipe(marginTouch, dx, dy, null)
+}
+
+function onMarginTouchEnd(e: TouchEvent) {
+  const st = marginTouch, t0 = e.changedTouches[0]
+  marginTouch = null
+  if (!st || !t0 || !view?.isFixedLayout || loading.value) return
+  const { dx, dy } = trackTouch(st, t0)
+  if (st.moved > 10) suppressClickUntil = Date.now() + 700
+  if (Math.abs(dx) >= 60 && Math.abs(dx) >= Math.abs(dy) * 1.5) {
+    e.stopImmediatePropagation()
+    tapGate.cancel()
+    turnPage(dx < 0 ? 'right' : 'left')
+  } else if (st.moved <= 10 && Date.now() - st.t <= 350) {
+    suppressClickUntil = Date.now() + 700
+    if (panel.value !== 'none' || settingsOpen.value || activeAnnotation.value) {
+      panel.value = 'none'; settingsOpen.value = false; activeAnnotation.value = null
+      return
+    }
+    const rect = container.value?.getBoundingClientRect()
+    if (rect) handleTapZone(t0.clientX - rect.left, t0.clientY - rect.top, rect)
+  }
 }
 
 // 点正文翻页 (横屏左/右, 竖屏上/下)
@@ -2422,16 +2504,20 @@ function onContentClick(clientX: number, doc: Document, target?: Element | null,
   const frameRect = doc.defaultView?.frameElement?.getBoundingClientRect()
   const contentRect = container.value?.getBoundingClientRect()
   if (!frameRect || !contentRect) return
-  handleTapZone(frameRect.left + clientX - contentRect.left, frameRect.top + clientY - contentRect.top, contentRect)
+  const frame = doc.defaultView?.frameElement as HTMLElement | null
+  const scaleX = frame?.clientWidth ? frameRect.width / frame.clientWidth : 1
+  const scaleY = frame?.clientHeight ? frameRect.height / frame.clientHeight : 1
+  handleTapZone(frameRect.left + clientX * scaleX - contentRect.left, frameRect.top + clientY * scaleY - contentRect.top, contentRect)
 }
 
 /**
- * 轻点分区 (见 services/readerTapZone): 横屏左·中·右, 竖屏上·中·下;
+ * 普通分页固定左·中·右分区；滚动模式保留原有竖屏与单手设置。
  * 自动翻页 / 滚动开着时不设翻页区, 整屏轻点只暂停 (并呼出工具栏) / 继续
  */
 function handleTapZone(x: number, y: number, rect: DOMRect) {
-  const oneHand = settings.oneHandTurn
-  const zone = tapZone({ x, y, width: rect.width, height: rect.height, portrait: portraitView.value, autoReading: autoReading.value, oneHand })
+  const tapPortrait = !horizontalPaging.value && !view?.renderer?.pageCurlEnabled && portraitView.value
+  const oneHand = settings.oneHandTurn && !horizontalPaging.value && !view?.renderer?.pageCurlEnabled
+  const zone = tapZone({ x, y, width: rect.width, height: rect.height, portrait: tapPortrait, autoReading: autoReading.value, oneHand })
   if (autoReading.value) {
     if (autoPaused.value) {
       resumeAutoRead()
@@ -2451,7 +2537,7 @@ function handleTapZone(x: number, y: number, rect: DOMRect) {
     }, () => (barsVisible.value ? hideBars() : showBars()))
     return
   }
-  if (zone !== 'menu') turnPage(zoneTurn(zone, portraitView.value))
+  if (zone !== 'menu') turnPage(zoneTurn(zone, tapPortrait))
   // 中间: 呼出 / 隐藏工具栏 (沉浸式)
   else barsVisible.value ? hideBars() : showBars()
 }
@@ -2461,7 +2547,7 @@ const tapGate = createDoubleTap()
 onBeforeUnmount(() => tapGate.cancel())
 
 /** 第一次用单手翻页时说明一次手势 (每台设备一次) */
-const ONE_HAND_TIP_KEY = 'lightread.oneHandTip'
+const ONE_HAND_TIP_KEY = 'bookisland.oneHandTip'
 function showOneHandTip() {
   try {
     if (localStorage.getItem(ONE_HAND_TIP_KEY)) return
@@ -2477,7 +2563,7 @@ function showOneHandTip() {
  * 原本什么也不发生; 手机上拇指常点到页面最下沿, 按与正文相同的分区处理
  */
 function onMarginClick(e: MouseEvent) {
-  if (e.target !== view || loading.value) return
+  if (e.target !== view || loading.value || Date.now() < suppressClickUntil) return
   if (panel.value !== 'none' || settingsOpen.value || activeAnnotation.value) {
     panel.value = 'none'
     settingsOpen.value = false
@@ -3042,6 +3128,7 @@ onMounted(async () => {
   try {
     const storage = await getStorage()
     meta.value = await storage.getBook(bookId)
+    if (meta.value) recoverBookProgress(meta.value)
     if (!meta.value) {
       error.value = t('reader.bookNotFound')
       return
@@ -3088,6 +3175,8 @@ onMounted(async () => {
     view.addEventListener('click', onMarginClick)
     view.addEventListener('touchstart', onMarginTouchStart, { passive: true })
     view.addEventListener('touchmove', onMarginTouchMove, { passive: true })
+    view.addEventListener('touchend', onMarginTouchEnd, { passive: true, capture: true })
+    view.addEventListener('touchcancel', () => { marginTouch = null }, { passive: true })
     // 正文两侧留白处滚轮 / 滑动、鼠标拖滚动条 (滚动容器在渲染器的 shadow DOM 里, 事件落在 foliate-view 上)
     view.addEventListener('wheel', noteReaderSteer, { passive: true })
     view.addEventListener('touchmove', noteReaderSteer, { passive: true })
@@ -3110,11 +3199,25 @@ onMounted(async () => {
       await view.open(pdfBook.book)
     } else {
       const { makeFoliateBook } = await import('../../services/foliateBook.ts')
-      await view.open(await makeFoliateBook(file!))
+      const book = await makeFoliateBook(file!)
+      // A phone advances individual fixed pages, including after rotation.
+      if (book.rendition?.layout === 'pre-paginated') book.rendition = { ...book.rendition, spread: 'none' }
+      await view.open(book)
     }
     // 跨章连续滚动的渲染器事件 (view 不转发): 主章切换、远处分节卸载。旧版渲染器不会派发
     view.renderer?.addEventListener?.('section-change', onRendererSectionChange)
     view.renderer?.addEventListener?.('unload', onRendererUnload)
+    view.renderer?.addEventListener?.('page-curl-start', () => hideBars())
+    view.renderer?.addEventListener?.('page-curl-commit', () => { interruptTTSForReposition(); noteReaderSteer() })
+    view.renderer?.addEventListener?.('page-curl-end', (event: CustomEvent) => {
+      if (!event.detail.completed && ttsState.value !== 'stopped' && !listenDetached.value && currentListenKey.value)
+        void onListenSentence(currentListenKey.value)
+    })
+    view.renderer?.addEventListener?.('page-curl-unavailable', () => {
+      curlFailure.value = view.renderer?.pageCurlState?.error || 'unavailable'
+      console.warn('[page curl]', curlFailure.value)
+      toast(t('reader.curlFailedNote'), 'info')
+    })
     toc.value = view.book?.toc ?? []
     secSizes = sectionSizes(view.book?.sections ?? [])
     bookCjk.value = view.language?.isCJK ?? true
@@ -3123,7 +3226,7 @@ onMounted(async () => {
     applyPrefs()
     // 文本类书籍的内存 EPUB 版式变过 (v2: 多章合为一个分节), 旧版式下存的 CFI 指向别处;
     // 这类书首次用新版式打开时按阅读进度比例定位, 之后照常用 CFI
-    const layoutKey = `lightread-text-layout:${bookId}`
+    const layoutKey = `bookisland-text-layout:${bookId}`
     let staleTextLocation = false
     if (isTextLike(meta.value.format) && meta.value.location) {
       try { staleTextLocation = localStorage.getItem(layoutKey) !== TEXT_EPUB_LAYOUT } catch { /* 存储不可用时按新版式处理 */ }
@@ -3143,9 +3246,12 @@ onMounted(async () => {
     if (isTextLike(meta.value.format)) {
       try { localStorage.setItem(layoutKey, TEXT_EPUB_LAYOUT) } catch { /* 忽略 */ }
     }
-    loading.value = false
     syncListeningReader()
     if (listening.bookId === bookId && listening.position) await returnToListening()
+    await waitForReaderPaint(view)
+    if (leaving) return
+    loading.value = false
+    if (renderedProgress) void library.saveProgress(bookId, renderedProgress.cfi, renderedProgress.frac).catch(error => console.warn('[save initial progress]', error))
     if (flattenToc(toc.value).length <= 1) void applySmartToc()
   } catch (e: any) {
     console.error(e)
@@ -3291,7 +3397,7 @@ onBeforeUnmount(() => {
     </header>
 
     <!-- 正文 -->
-    <div ref="container" class="content" />
+    <div ref="container" class="content" :class="{ 'content-pending': loading || !!error }" :aria-busy="loading" :aria-hidden="loading || !!error" data-reader-content />
 
     <div v-if="loading" class="state">
       <template v-if="convertFraction !== null">
@@ -3579,6 +3685,7 @@ onBeforeUnmount(() => {
       <SpeechStatus />
       <div class="tts-head">
         <strong>{{ t('tts.title') }}</strong>
+        <span class="tts-buffering">{{ t('tts.sessionTime', {time: formatListeningElapsed(listening.sessionSeconds)}) }}</span>
         <span v-if="ttsBuffering" class="tts-buffering">{{ t('tts.buffering') }}</span>
         <!-- 定时开着: 「23:40 停止」, 点一下取消 -->
         <button
@@ -3806,7 +3913,7 @@ onBeforeUnmount(() => {
             <li>{{ t('ai.step3') }}</li>
           </ol>
           <div class="ai-setup-actions">
-            <button class="btn btn-sm btn-primary" @click="useTrialAi">{{ t('ai.useTrial') }}</button>
+            <button v-if="TRIAL_BASE_URL" class="btn btn-sm btn-primary" @click="useTrialAi">{{ t('ai.useTrial') }}</button>
             <button class="btn btn-sm" @click="openRegister">{{ t('ai.register') }}</button>
             <button class="btn btn-sm" @click="router.push('/settings')">{{ t('ai.goSettings') }}</button>
           </div>
@@ -3868,6 +3975,7 @@ onBeforeUnmount(() => {
       :modes="modes"
       :effective-flow="effectiveFlow"
       :fixed-layout="fixedLayout"
+      :curl-note="curlNote"
       :portrait-locked="readerLayout.portraitLocked"
       :mode-locked="readerLayout.modeLocked"
       :focus="typoFocus"
@@ -4061,6 +4169,10 @@ onBeforeUnmount(() => {
   flex: 1;
   height: 100%;
   padding: var(--safe-top) var(--lr-safe-right) var(--safe-bottom) var(--lr-safe-left);
+}
+.content-pending {
+  visibility: hidden;
+  pointer-events: none;
 }
 .state {
   position: absolute;

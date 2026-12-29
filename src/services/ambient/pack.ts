@@ -8,6 +8,8 @@
  *   Opus 解码失败时由调用方 markFormatBroken('opus') 后改用 m4a。
  * 来源与许可见 docs/ambient-sources.md。
  */
+import { assertIndependentService } from '../servicePolicy.ts'
+import { AMBIENT_SERVICE_URL } from '../onlineServices.ts'
 import { BUILTIN_MANIFEST as BUILTIN } from './manifest.ts'
 
 export type PackFormat = 'opus' | 'm4a'
@@ -41,9 +43,9 @@ export interface PackManifest {
   items: PackItem[]
 }
 
-export const PACK_BASE_URL = 'https://lightread-assets.jiangshu.ai/ambient/v1/'
-const CACHE_NAME = 'lightread-ambient-v1'
-const IDB_NAME = 'lightread-ambient'
+export const PACK_BASE_URL = AMBIENT_SERVICE_URL ? AMBIENT_SERVICE_URL + '/' : ''
+const CACHE_NAME = 'bookisland-ambient-v1'
+const IDB_NAME = 'bookisland-ambient'
 const IDB_STORE = 'files'
 
 // ---------------------------------------------------------------------------
@@ -115,7 +117,7 @@ export function itemsBytes(items: PackItem[], format: PackFormat): number {
 let manifest: PackManifest = (() => {
   const r = validateManifest(BUILTIN)
   if (!r.ok) console.warn('[ambient] 内置清单无效', r.errors)
-  return BUILTIN as PackManifest
+  return { ...BUILTIN, baseUrl: PACK_BASE_URL, items: PACK_BASE_URL ? BUILTIN.items : [] } as PackManifest
 })()
 
 export function getManifest(): PackManifest {
@@ -128,6 +130,7 @@ export function getItem(id: string): PackItem | undefined {
 
 /** 拉取远端清单 (可选): 校验通过才替换; 失败保持内置清单 */
 export async function refreshManifest(signal?: AbortSignal): Promise<boolean> {
+  if (!PACK_BASE_URL) return false
   try {
     const res = await fetch(manifest.baseUrl + 'manifest.json', { signal, cache: 'no-cache' })
     if (!res.ok) return false
@@ -136,6 +139,8 @@ export async function refreshManifest(signal?: AbortSignal): Promise<boolean> {
       console.warn('[ambient] 远端清单无效', r.errors)
       return false
     }
+    if (!r.manifest.baseUrl.startsWith(PACK_BASE_URL)) return false
+    for (const item of r.manifest.items) for (const file of Object.values(item.files)) assertIndependentService(resolveFileUrl(r.manifest, file))
     manifest = r.manifest
     return true
   } catch {
@@ -269,6 +274,8 @@ export async function downloadItem(
     return cached
   }
   const url = resolveFileUrl(manifest, file)
+  assertIndependentService(url)
+  if (!PACK_BASE_URL) throw new Error('Recording packs are not hosted by BookIsland yet.')
   const res = await fetch(url, { signal })
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   const total = Number(res.headers.get('Content-Length')) || file.bytes

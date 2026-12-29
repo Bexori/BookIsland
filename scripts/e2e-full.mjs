@@ -8,7 +8,7 @@ import { writeFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 
-const TMP = join(tmpdir(), 'lightread-e2e')
+const TMP = join(tmpdir(), 'bookisland-e2e')
 mkdirSync(join(TMP, 'shots'), { recursive: true })
 
 // ---- 测试文件 ----

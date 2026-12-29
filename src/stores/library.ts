@@ -1,3 +1,4 @@
+import { journalProgress, recentProgress, readProgressJournal, persistProgress, forgetProgressJournal } from '../services/progressRecovery'
 import { defineStore } from 'pinia'
 import { stopListenSessionForBook } from '../services/listenSession'
 import type { BooklistRec, BooklistWantedRec, BookMeta } from '../storage'
@@ -16,8 +17,6 @@ const resolveCover = createCoverResolver({
   regenerate: async book => (await import('../services/importer')).regenerateCover(book),
 })
 
-/** 本次运行里各书最后一次保存的进度 (见 saveProgress / refresh) */
-const lastSavedProgress = new Map<string, { location: string; progress: number; lastReadAt: number }>()
 
 export const useLibrary = defineStore('library', {
   state: () => ({
@@ -61,7 +60,12 @@ export const useLibrary = defineStore('library', {
       }
       // 本次运行里刚存的进度比列表新就以它为准 (列表可能是写入落盘前读的)
       for (const book of books) {
-        const patch = lastSavedProgress.get(book.id)
+        const recovery = readProgressJournal(book.id)
+        if (recovery && recovery.lastReadAt > (book.lastReadAt ?? 0)) {
+          Object.assign(book, recovery)
+          await persistProgress(storage, book.id, recovery).catch(error => console.warn('[progress recovery]', error))
+        }
+        const patch = recentProgress(book.id)
         if (patch && patch.lastReadAt > (book.lastReadAt ?? 0)) Object.assign(book, patch)
       }
       this.books = books
@@ -94,6 +98,7 @@ export const useLibrary = defineStore('library', {
         await cleanupAgentPaper(id)
       }
       await storage.deleteBook(id)
+      forgetProgressJournal(id)
       this.books = this.books.filter(b => b.id !== id)
       for (const booklistId of Object.keys(this.booklistBookIds)) {
         this.booklistBookIds[booklistId] =
@@ -201,12 +206,12 @@ export const useLibrary = defineStore('library', {
       if (booklist) booklist.updatedAt = Date.now()
     },
     async saveProgress(id: string, location: string, progress: number) {
-      const patch = { location, progress, lastReadAt: Date.now() }
+      const patch = journalProgress(id, location, progress)
+      if (!patch) return
       // 先改内存再落盘: 离开阅读页时补存的进度和藏书页的 refresh 并发, refresh 读到旧值会盖掉卡片进度 (R3 overall R3O-01)
       const book = this.books.find(b => b.id === id)
       if (book) Object.assign(book, patch)
-      lastSavedProgress.set(id, patch)
-      await (await getStorage()).updateBook(id, patch)
+      await persistProgress(await getStorage(), id, patch)
     },
     /** 累加阅读时长 (秒), 同时记入每日阅读记录 (at: 归到哪一天, 缺省为现在) */
     async addReadingTime(id: string, seconds: number, at?: number) {

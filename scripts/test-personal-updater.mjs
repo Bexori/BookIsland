@@ -32,12 +32,12 @@ beforeEach(()=>{
  Object.defineProperty(globalThis,'navigator',{configurable:true,value:{userAgent:'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'}})
  globalThis.document=Object.assign(new EventTarget(),{visibilityState:'visible'})
  globalThis.window=new EventTarget()
- delete globalThis.LightReadUpdater
+ delete globalThis.BookIslandUpdater
 })
 for(const [index,u]of updaters.entries()){
  const label=index?'Android':'desktop'
  const tag=index?'app-v2.14.0':'v2.14.0'
- const name=index?'LightRead_app-v2.14.0_android_arm64.apk':'LightRead_2.14.0_x64-setup.exe'
+ const name=index?'BookIsland_app-v2.14.0_android_arm64.apk':'BookIsland_2.14.0_x64-setup.exe'
  const ownAsset={name,browser_download_url:base+'/download/'+tag+'/'+name,size:100}
  const release={tag_name:tag,html_url:old+'/tag/v99.0.0',assets:[ownAsset,{name:'SHA256SUMS',browser_download_url:base+'/download/'+tag+'/SHA256SUMS',size:100}]}
  test(label+': no published release returns no update without contacting upstream',async()=>{
@@ -53,8 +53,8 @@ for(const [index,u]of updaters.entries()){
   assert.ok(info.assets.every(a=>a.url.startsWith(base+'/download/')))
  })
  test(label+': old metadata and mirror preference never reappear',async()=>{
-  storage.set(index?'lightread-mobile-update-check':'lightread-update-check',JSON.stringify({at:Date.now(),info:{version:'99.0.0',hasUpdate:true,pageUrl:old,assets:[]}}))
-  storage.set('lightread-update-source',JSON.stringify({at:Date.now(),source:'gitcode'}))
+  storage.set(index?'bookisland-mobile-update-check':'bookisland-update-check',JSON.stringify({at:Date.now(),info:{version:'99.0.0',hasUpdate:true,pageUrl:old,assets:[]}}))
+  storage.set('bookisland-update-source',JSON.stringify({at:Date.now(),source:'gitcode'}))
   const info=await u.checkUpdate()
   assert.equal(info.hasUpdate,false);assert.equal(u.githubUnreachable(),false)
   assert.equal(u.mirrorLinkFor(base),null);assert.equal(u.parseMirrorReleases([release]),null)
@@ -84,8 +84,8 @@ for(const [index,u]of updaters.entries()){
  test(label+': old pending APK installation is not resumed',async()=>{
   Object.defineProperty(globalThis,'navigator',{configurable:true,value:{userAgent:'Android 14'}})
   let installed=0
-  globalThis.LightReadUpdater={canInstall:()=>true,install:()=>{installed++;return 'ok'},openInstallPermission(){}}
-  storage.set('lightread-update-pending-install',JSON.stringify({path:'old-author.apk',at:Date.now()}))
+  globalThis.BookIslandUpdater={canInstall:()=>true,install:()=>{installed++;return 'ok'},openInstallPermission(){}}
+  storage.set('bookisland-update-pending-install',JSON.stringify({path:'old-author.apk',at:Date.now()}))
   const stop=await u.resumePendingInstall();await new Promise(r=>setImmediate(r));if(stop)stop()
   assert.equal(installed,0)
  })

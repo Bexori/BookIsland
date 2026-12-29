@@ -1,3 +1,6 @@
+import { findImportedBook, createImportQueue } from './importDedup'
+import { sha256Blob } from './sync/hash'
+import { createDexieSyncStore } from './sync/baseline'
 import { getStorage, type BookMeta, type LocalFileRef, type NewBookMeta } from '../storage'
 import { t } from '../i18n'
 import { detectFormat, isFoliateNative, isTextLike } from './format'
@@ -102,6 +105,7 @@ export async function regenerateCover(book: BookMeta): Promise<Blob | undefined>
 }
 
 export interface ImportResult {
+  duplicate?: boolean
   ok: boolean
   fileName: string
   bookId?: string
@@ -117,7 +121,23 @@ export interface MetaOverrides {
 }
 
 /** 导入单个文件到藏书库; overrides 来自书源目录的元数据, 优先于文件内嵌信息 */
-export async function importFile(
+const importQueue = createImportQueue()
+const importHashes = createDexieSyncStore()
+export function importFile(file: File, source = '本地导入', overrides?: MetaOverrides, staged?: LocalFileRef): Promise<ImportResult> {
+  return importQueue(async () => {
+    const storage = await getStorage()
+    const hash = await sha256Blob(file)
+    const existing = await findImportedBook(storage, importHashes, hash)
+    if (existing) {
+      if (existing.cloudHash) await storage.attachBookFile(existing.id, staged ?? file)
+      return { ok: true, fileName: file.name, bookId: existing.id, duplicate: true }
+    }
+    const result = await importFileImpl(file, source, overrides, staged)
+    if (result.ok && result.bookId) await importHashes.setHash(result.bookId, hash).catch(error => console.warn('[import hash cache]', error))
+    return result
+  })
+}
+async function importFileImpl(
   file: File,
   source = '本地导入',
   overrides?: MetaOverrides,
@@ -224,7 +244,7 @@ export async function importFile(
 }
 
 /** 本地路径由 Rust 复制到书库; 解析读取暂存快照, 不再把整本书从 JS 写回磁盘。 */
-export interface NativeImportFile { name: string; absPath: string }
+export interface NativeImportFile { name: string; absPath: string; expectedSha256?: string }
 export async function importNativeFile(item: NativeImportFile, source = '本地导入', overrides?: MetaOverrides): Promise<ImportResult> {
   const storage = await getStorage()
   if (!storage.stageBookFromPath || !storage.addBookFromStaged || !storage.discardStaged) {
@@ -233,6 +253,7 @@ export async function importNativeFile(item: NativeImportFile, source = '本地�
   const staged = await storage.stageBookFromPath(item.absPath)
   try {
     const file = new File([await staged.blob()], item.name)
+    if (item.expectedSha256 && await sha256Blob(file) !== item.expectedSha256) throw new Error('Received file checksum mismatch')
     return await importFile(file, source, overrides, staged)
   } finally {
     await storage.discardStaged(staged).catch(error => console.warn('[import cleanup]', error))

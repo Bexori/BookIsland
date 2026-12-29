@@ -1,4 +1,4 @@
-// App dev server: LIGHTREAD_UI=mobile npm run dev -- --port 4192
+// App dev server: BOOKISLAND_UI=mobile npm run dev -- --port 4192
 // Pixel regression: transparent text must not leave keyword backgrounds visible.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'

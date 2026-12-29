@@ -22,15 +22,15 @@ const hook = registerHooks({ resolve(specifier, context, next) {
 } })
 const mobile = await import(mobileUrl), desktop = await import(desktopUrl)
 after(() => hook.deregister())
-const release = (tag, names = [`LightRead_${tag}_android_arm64.apk`, 'SHA256SUMS']) => ({
+const release = (tag, names = [`BookIsland_${tag}_android_arm64.apk`, 'SHA256SUMS']) => ({
   tag_name: tag, assets: names.map(name => ({ name, browser_download_url: `https://github.com/yzfly/LightRead/releases/download/${tag}/${name}`, size: 100 })),
   body: 'notes', html_url: `https://github.com/yzfly/LightRead/releases/tag/${tag}`,
 })
 beforeEach(() => { store.clear(); calls.length = 0 })
 test('App selects its newest complete stable release, independently of desktop latest', () => {
-  const list = [release('v1.20.0'), release('app-v2.0.1'), release('app-v2.0.0'), release('v3.0.0', ['LightRead_3.0.0_x64-setup.exe', 'SHA256SUMS']),
+  const list = [release('v1.20.0'), release('app-v2.0.1'), release('app-v2.0.0'), release('v3.0.0', ['BookIsland_3.0.0_x64-setup.exe', 'SHA256SUMS']),
     { ...release('app-v2.0.9'), draft: true }, { ...release('app-v2.0.8'), prerelease: true },
-    release('app-v2.0.7', ['SHA256SUMS']), release('app-v2.0.6', ['LightRead_app-v2.0.6_android_arm64.apk']),
+    release('app-v2.0.7', ['SHA256SUMS']), release('app-v2.0.6', ['BookIsland_app-v2.0.6_android_arm64.apk']),
     release('reader-fonts-20261018')]
   for (const parse of [mobile.parseGithubReleases, mobile.parseMirrorReleases]) {
     const info = parse(list)
@@ -48,12 +48,12 @@ test('App can read legacy v1 Android releases without claiming an upgrade', () =
   assert.equal(info.version, '1.20.0'); assert.equal(info.hasUpdate, false)
 })
 test('App fetches release list, ignores desktop cache and recalculates installed version', async () => {
-  store.set('lightread-update-check', JSON.stringify({ at: Date.now(), info: { version: '99.0.0' } }))
+  store.set('bookisland-update-check', JSON.stringify({ at: Date.now(), info: { version: '99.0.0' } }))
   globalThis.__mobileReleases = [release('app-v2.0.0')]
   const info = await mobile.checkUpdate(true)
   assert.equal(info.hasUpdate, false)
   assert.match(calls[0], /releases\?per_page=100$/)
-  store.set('lightread-mobile-update-check', JSON.stringify({ at: Date.now(), info: { ...info, hasUpdate: true } }))
+  store.set('bookisland-mobile-update-check', JSON.stringify({ at: Date.now(), info: { ...info, hasUpdate: true } }))
   Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { userAgent: 'Android' } })
   assert.equal((await mobile.checkUpdate()).hasUpdate, false)
   assert.equal(calls.length, 1)

@@ -1,6 +1,6 @@
 // API 语音端到端: 听书面板配置 MiniMax / 豆包, 试听与朗读走原生命令 (模拟 IPC), 错误有明确提示.
 // 需先起 vite dev: E2E_BASE=http://127.0.0.1:<端口> node scripts/e2e-cloud-tts.mjs
-// App 界面: LIGHTREAD_UI=mobile 起 dev, 并加 E2E_MOBILE=1
+// App 界面: BOOKISLAND_UI=mobile 起 dev, 并加 E2E_MOBILE=1
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 

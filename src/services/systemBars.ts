@@ -1,4 +1,4 @@
-// 系统栏适配。安卓依赖 MainActivity 注入的 window.LightReadInsets; iOS 走原生壳 (services/iosShell.ts);
+// 系统栏适配。安卓依赖 MainActivity 注入的 window.BookIslandInsets; iOS 走原生壳 (services/iosShell.ts);
 // 其他平台两者都没有, 全部空操作。iOS 的安全区由 WKWebView 的 env(safe-area-inset-*) 直接给出, 不需要桥。
 //
 // 1. 安全区: edge-to-edge 下网页铺到状态栏 / 导航栏之下, 靠 env(safe-area-inset-*) 让位。
@@ -25,7 +25,7 @@ interface AndroidBridge {
 }
 
 function bridge(): AndroidBridge | undefined {
-  return (window as unknown as { LightReadInsets?: AndroidBridge }).LightReadInsets
+  return (window as unknown as { BookIslandInsets?: AndroidBridge }).BookIslandInsets
 }
 
 export function installAndroidSafeArea() {
@@ -47,7 +47,7 @@ export function installAndroidSafeArea() {
   }
 
   // 旋转屏幕、切换手势 / 三键导航时原生端会再次调用
-  ;(window as unknown as { __lightreadApplyInsets?: () => void }).__lightreadApplyInsets = apply
+  ;(window as unknown as { __bookislandApplyInsets?: () => void }).__bookislandApplyInsets = apply
   apply()
 }
 
@@ -110,9 +110,9 @@ export type VolumeKey = 'prev' | 'next'
  * 传 null 时交还系统调音量。离开阅读页、听书播放、打开面板时都要传 null。
  */
 export function setVolumeKeyHandler(handler: ((key: VolumeKey) => void) | null) {
-  const w = window as unknown as { __lightreadVolumeKey?: (key: VolumeKey) => void }
-  if (handler) w.__lightreadVolumeKey = handler
-  else delete w.__lightreadVolumeKey
+  const w = window as unknown as { __bookislandVolumeKey?: (key: VolumeKey) => void }
+  if (handler) w.__bookislandVolumeKey = handler
+  else delete w.__bookislandVolumeKey
   try { bridge()?.setVolumeKeys?.(!!handler) } catch { /* 旧原生壳 */ }
 }
 

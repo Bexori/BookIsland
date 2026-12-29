@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 导入书单: 粘贴分享文本 (轻阅书单 JSON 或「1.《书名》— 作者」清单) 或选择书单文件; 藏书里有的直接关联, 其余为待找 */
+/** 导入书单: 粘贴分享文本 (书屿书单 JSON 或「1.《书名》— 作者」清单) 或选择书单文件; 藏书里有的直接关联, 其余为待找 */
 import { computed, ref, watch } from 'vue'
 import { useLibrary } from '../stores/library'
 import { findMatchingBook, parseShareText } from '../services/booklists'

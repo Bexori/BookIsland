@@ -5,7 +5,7 @@ const base=process.env.E2E_BASE||'http://127.0.0.1:4192',out=process.env.E2E_OUT
 await mkdir(out,{recursive:true,mode:0o700})
 const browser=await chromium.launch(),page=await browser.newPage({viewport:{width:392,height:850},hasTouch:true,isMobile:true,locale:'zh-CN',serviceWorkers:'block'})
 page.setDefaultTimeout(15000)
-await page.addInitScript(()=>{localStorage.setItem('lightread-language','zh');window.__picks=0;const Base=Worker;window.Worker=class extends Base{constructor(...args){super(...args);this.addEventListener('message',e=>{if(e.data?.type==='picked')window.__picks++})}}})
+await page.addInitScript(()=>{localStorage.setItem('bookisland-language','zh');window.__picks=0;const Base=Worker;window.Worker=class extends Base{constructor(...args){super(...args);this.addEventListener('message',e=>{if(e.data?.type==='picked')window.__picks++})}}})
 const errors=[],passed=[],counts=[];let ok=false
 page.on('pageerror',e=>errors.push(e.message))
 const reveal=()=>page.evaluate(()=>{document.querySelector('.bar-peek.top')?.dispatchEvent(new MouseEvent('mouseenter'));document.querySelector('footer.bar.bottom')?.dispatchEvent(new MouseEvent('mouseenter'))})
@@ -42,7 +42,7 @@ try{
  for(const [name,value] of [['少','1'],['适中','50'],['多','100']]){await page.locator('.density-presets').getByRole('button',{name,exact:true}).click();assert.equal(await slider.inputValue(),value)}
  assert.equal(await page.getByRole('button',{name:'增加标记密度',exact:true}).isDisabled(),true)
  await slider.fill('37');await slider.dispatchEvent('input')
- await page.waitForFunction(()=>JSON.parse(localStorage.getItem('lightread-settings') || '{}').dianjing?.densityFine?.value===37)
+ await page.waitForFunction(()=>JSON.parse(localStorage.getItem('bookisland-settings') || '{}').dianjing?.densityFine?.value===37)
  const savedUrl=page.url();await page.reload();await page.waitForFunction(()=>document.querySelector('foliate-view')?.renderer?.getContents?.().length);assert.equal(page.url(),savedUrl);await details();assert.equal(await slider.inputValue(),'37');passed.push('slider, keyboard, steppers, preset bounds and reload persistence')
  await page.locator('.dj-settings .dj-switch input').uncheck();assert.equal(await slider.isDisabled(),false);assert.equal(await page.locator('.dj-settings .dj-preview .marked').count(),0);await page.locator('.dj-settings .dj-switch input').check()
  for(const width of [320,375,414,768])for(const theme of ['light','dark']){

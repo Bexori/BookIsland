@@ -1,5 +1,5 @@
 /**
- * 点睛阅读的本地缓存 (docs/dianjing-reading.md §6.5): IndexedDB 库 `lightread-dianjing`。
+ * 点睛阅读的本地缓存 (docs/dianjing-reading.md §6.5): IndexedDB 库 `bookisland-dianjing`。
  * 网页、Tauri webview、Android WebView 都有 IndexedDB; 打不开 (隐私模式、配额) 时退回内存, 不影响阅读。
  *
  * stores:
@@ -56,7 +56,7 @@ export interface FeedbackRecord {
   at: number
 }
 
-export const DB_NAME = 'lightread-dianjing'
+export const DB_NAME = 'bookisland-dianjing'
 const DB_VERSION = 1
 
 export function cacheKey(bookId: string, section: number, chunkHash: string, model: string, promptVersion: string): string {

@@ -20,8 +20,8 @@ const ctx = await browser.newContext({
   locale: 'zh-CN', reducedMotion: 'reduce', serviceWorkers: 'block',
 })
 await ctx.addInitScript(() => {
-  localStorage.setItem('lightread-language', 'zh')
-  if (!localStorage.getItem('lightread-settings')) localStorage.setItem('lightread-settings', JSON.stringify({ version: 14, ttsEngine: 'system', language: 'zh' }))
+  localStorage.setItem('bookisland-language', 'zh')
+  if (!localStorage.getItem('bookisland-settings')) localStorage.setItem('bookisland-settings', JSON.stringify({ version: 14, ttsEngine: 'system', language: 'zh' }))
   // 系统语音替身: 听书胶囊需要「正在朗读」状态, 不真的发声
   const speech = { current: null, queue: [], paused: false,
     getVoices: () => [{ name: 'QA Chinese', lang: 'zh-CN', default: true }],
@@ -100,7 +100,7 @@ try {
     await p.locator(bar).getByRole('button', { name: '翻译', exact: true }).click()
     const sheet = p.getByRole('dialog', { name: '翻译' })
     await sheet.waitFor()
-    await sheet.getByText('登录轻阅账号后每天可免费翻译 100 次', { exact: false }).waitFor()
+    await sheet.getByText('登录书屿账号后每天可免费翻译 100 次', { exact: false }).waitFor()
     assert.ok(await sheet.getByRole('button', { name: '登录账号', exact: true }).isVisible())
     assert.ok(await sheet.getByRole('button', { name: '填自己的 Key', exact: true }).isVisible())
     assert.equal(translateBodies.length, 0)
@@ -110,7 +110,7 @@ try {
   })
 
   await step('signed-in account translates through the built-in channel and shows remaining quota', async () => {
-    await p.evaluate(() => localStorage.setItem('lightread-account', JSON.stringify({ token: 'qa-token-1234567890abcd', account: { id: 'qa', email: 'qa@example.com', createdAt: 1 } })))
+    await p.evaluate(() => localStorage.setItem('bookisland-account', JSON.stringify({ token: 'qa-token-1234567890abcd', account: { id: 'qa', email: 'qa@example.com', createdAt: 1 } })))
     await p.reload()
     await p.waitForFunction(() => document.querySelector('foliate-view')?.renderer?.getContents?.().length)
     await p.waitForTimeout(500)
@@ -197,7 +197,7 @@ try {
 
   await step('offline model: offered when not signed in, downloads with progress, then translates on device', async () => {
     // 退出登录: 没有在线通道; 之后装上原生层替身 (页面已用网页存储启动, 只有本机模型的命令走替身)
-    await p.evaluate(() => localStorage.removeItem('lightread-account'))
+    await p.evaluate(() => localStorage.removeItem('bookisland-account'))
     await p.reload()
     await p.waitForFunction(() => document.querySelector('foliate-view')?.renderer?.getContents?.().length)
     await p.waitForTimeout(500)
@@ -244,7 +244,7 @@ try {
     const paraText = (await selectInParagraph(0, 0, 10)).slice(0, 10)
     await p.locator(bar).getByRole('button', { name: '翻译', exact: true }).click()
     const sheet = p.getByRole('dialog', { name: '翻译' })
-    await sheet.getByText('登录轻阅账号后每天可免费翻译 100 次', { exact: false }).waitFor()
+    await sheet.getByText('登录书屿账号后每天可免费翻译 100 次', { exact: false }).waitFor()
     await sheet.getByText('下载离线翻译模型（1.1 GB）后，不登录、不联网也能翻译。').waitFor()
     await p.screenshot({ path: `${out}/translate-offline-offer.png` })
     await sheet.getByRole('button', { name: '下载（1.1 GB）', exact: true }).click()

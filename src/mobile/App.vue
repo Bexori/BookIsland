@@ -37,12 +37,12 @@ const settings = useSettings()
 onBeforeUnmount(watchReadingViewport())
 // Apply the App's newly calibrated middle once; subsequent slider choices persist.
 try {
-  if (localStorage.getItem('lightread-app-dianjing-calibration') !== '2') {
+  if (localStorage.getItem('bookisland-app-dianjing-calibration') !== '2') {
     settings.dianjing.density = 'normal'
     settings.dianjing.densityFine = { value: 50, preset: 'normal' }
     settings.readingMode.wordGuide.intensity = 1
     flushAppSettings()
-    localStorage.setItem('lightread-app-dianjing-calibration', '2')
+    localStorage.setItem('bookisland-app-dianjing-calibration', '2')
   }
 } catch { console.warn('Unable to save App reading calibration') }
 settings.persistOnChange()
@@ -54,7 +54,7 @@ watch(() => settings.language, () => {
 // The normal save is debounced by 300 ms. A quick reload/background transition
 // must not discard the font or other preference the user has just selected.
 function flushAppSettings() {
-  try { localStorage.setItem('lightread-settings', JSON.stringify(settings.$state)) }
+  try { localStorage.setItem('bookisland-settings', JSON.stringify(settings.$state)) }
   catch { console.warn('Unable to save App preferences') }
 }
 function flushHiddenSettings() { if (document.visibilityState === 'hidden') flushAppSettings() }
@@ -196,7 +196,7 @@ const allNavs = [
   { path: '/transfer', labelKey: 'nav.transfer', desktopOnly: true },
 ]
 // 互传关闭时隐藏入口 (连同未读角标)
-const navs = computed(() => allNavs.filter(n => n.path !== '/transfer' || settings.features.transfer))
+const navs = computed(() => allNavs.filter(n => (n.path !== '/transfer' || settings.features.transfer) && (n.path !== '/papers' || settings.features.papers)))
 
 // 设置固定在侧栏左下角, 保持主导航干净
 const settingsNav = { path: '/settings', labelKey: 'nav.settings' }

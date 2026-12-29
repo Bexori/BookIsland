@@ -9,7 +9,7 @@ await mkdir(out,{recursive:true,mode:0o700})
 const browser=await chromium.launch()
 const p=await browser.newPage({viewport:{width:392,height:850},isMobile:true,hasTouch:true,locale:'zh-CN',reducedMotion:'reduce'})
 p.setDefaultTimeout(15000)
-await p.addInitScript(()=>localStorage.setItem('lightread-language','zh'))
+await p.addInitScript(()=>localStorage.setItem('bookisland-language','zh'))
 const errors=[],passed=[],layouts=[]
 p.on('pageerror',e=>errors.push(e.message))
 const step=async(name,fn)=>{await fn();passed.push(name);console.log('PASS',name)}

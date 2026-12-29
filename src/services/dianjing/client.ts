@@ -100,6 +100,7 @@ export async function streamDianjing(
   const body: DjRequest = { ...req, promptVersion: PROMPT_VERSION }
   try {
     if (channel.kind === 'builtin') {
+      if (!TRIAL_BASE_URL || !channel.baseUrl) throw new DjError('config', 'Configure your own AI service in Settings.')
       const res = await fetchRemote(DJ_ENDPOINT(channel.baseUrl), undefined, {
         method: 'POST',
         headers: {

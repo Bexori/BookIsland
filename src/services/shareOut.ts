@@ -1,6 +1,6 @@
 /**
  * 把书摘交出应用: 存文件、存相册、系统分享、复制图片. 各平台的差异集中在这里:
- *  - Android App: window.LightReadShare (src-tauri/android/MainActivity.kt) 存相册 / 拉起系统分享;
+ *  - Android App: window.BookIslandShare (src-tauri/android/MainActivity.kt) 存相册 / 拉起系统分享;
  *    Android 9 及以下存相册退回系统「另存为」
  *  - iOS App: 原生壳 (services/iosShell.ts) 存相册 / 系统分享面板, 接口与 Android 桥相同
  *  - 桌面: 系统另存为对话框; 复制图片走剪贴板
@@ -25,7 +25,7 @@ const iosBridge: NativeShareBridge = {
 
 function bridge(): NativeShareBridge | null {
   if (isIosApp()) return iosBridge
-  return (globalThis as { LightReadShare?: NativeShareBridge }).LightReadShare ?? null
+  return (globalThis as { BookIslandShare?: NativeShareBridge }).BookIslandShare ?? null
 }
 
 async function blobToBase64(blob: Blob): Promise<string> {

@@ -13,7 +13,7 @@ globalThis.__APP_ARCH__ = ''
 const updaterUrl = new URL('../src/services/updater.ts', import.meta.url).href
 // Legacy transport coverage uses an explicit legacy policy; personal policy has its own suite.
 const modules = {
-  './updateChannel.ts': "export const UPDATE_REPO='yzfly/LightRead'; export const UPDATE_NAMESPACE='lightread'; export const UPDATE_MIRROR_ENABLED=true",
+  './updateChannel.ts': "export const UPDATE_REPO='yzfly/LightRead'; export const UPDATE_NAMESPACE='bookisland'; export const UPDATE_MIRROR_ENABLED=true",
   '../storage/types': 'export const isTauri = () => globalThis.__updaterTest.native',
   './net': 'export const fetchRemote = (...args) => { globalThis.__updaterTest.calls.push(args); return globalThis.__updaterTest.fetcher(...args) }; export const remoteProxy = () => globalThis.__updaterTest.proxy',
   './toast': 'export const toast = (...args) => { globalThis.__updaterTest.toasts.push(args) }',
@@ -43,15 +43,15 @@ const {
 // 更新器在下载/打开链接时才动态导入 Tauri 插件, 钩子需保留到测试结束 (只拦截 updater.ts 的导入)。
 after(() => hook.deregister())
 
-const apk = { name: 'LightRead_v1.4.0_android_arm64.apk', url: 'https://github.com/yzfly/LightRead/releases/download/v1.4.0/app.apk', size: 4096 }
-const dmg = { name: 'LightRead_1.4.0_aarch64.dmg', url: 'https://github.com/yzfly/LightRead/releases/download/v1.4.0/app.dmg', size: 4096 }
+const apk = { name: 'BookIsland_v1.4.0_android_arm64.apk', url: 'https://github.com/yzfly/LightRead/releases/download/v1.4.0/app.apk', size: 4096 }
+const dmg = { name: 'BookIsland_1.4.0_aarch64.dmg', url: 'https://github.com/yzfly/LightRead/releases/download/v1.4.0/app.dmg', size: 4096 }
 const release = (assets = [apk], version = '1.4.0') => ({
   tag_name: `v${version}`, body: 'Release notes', published_at: '2026-10-03T12:00:00Z',
   html_url: `https://github.com/yzfly/LightRead/releases/tag/v${version}`,
   assets: assets.map(asset => ({ name: asset.name, browser_download_url: asset.url, size: asset.size })),
 })
 const cached = (assets, at, version = '1.4.0') => {
-  state.storage.set('lightread-update-check', JSON.stringify({ at, info: {
+  state.storage.set('bookisland-update-check', JSON.stringify({ at, info: {
     version, hasUpdate: true, notes: '', publishedAt: '', pageUrl: 'https://github.com/yzfly/LightRead/releases', assets,
   } }))
 }
@@ -65,7 +65,7 @@ beforeEach(() => {
   state.toasts.length = 0
   state.invoker = null
   state.proxy = ''
-  delete globalThis.LightReadUpdater
+  delete globalThis.BookIslandUpdater
   state.storage.clear()
   state.native = true
   globalThis.__APP_ARCH__ = ''
@@ -82,8 +82,8 @@ beforeEach(() => {
 
 test('Windows recommends the installer for the running application architecture', () => {
   const win = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'
-  const arm = { name: 'LightRead_3.0.0_arm64-installer.exe', url: '/arm', size: 1 }
-  const x64 = { name: 'LightRead_3.0.0_x64-setup.exe', url: '/x64', size: 1 }
+  const arm = { name: 'BookIsland_3.0.0_arm64-installer.exe', url: '/arm', size: 1 }
+  const x64 = { name: 'BookIsland_3.0.0_x64-setup.exe', url: '/x64', size: 1 }
   // Already-installed x64 clients pick the first setup.exe regardless of architecture.
   assert.equal([arm, x64].find(asset => /setup\.exe$/.test(asset.name)), x64)
   for (const assets of [[arm, x64], [x64, arm]]) {
@@ -239,8 +239,8 @@ const GH_DL = 'https://github.com/yzfly/LightRead/releases/download'
 const GC_DL = 'https://gitcode.com/langgpt/LightRead/releases/download'
 const sha = bytes => createHash('sha256').update(bytes).digest('hex')
 const mirrorRelease = (tag, names, extra = {}) => ({
-  tag_name: tag, name: `LightRead 轻阅 ${tag}`, prerelease: false, release_status: 'none',
-  body: 'Mirror notes\n\n<!-- lightread-mirror-sizes {"LightRead_v1.4.0_android_arm64.apk":70519328} -->',
+  tag_name: tag, name: `BookIsland 书屿 ${tag}`, prerelease: false, release_status: 'none',
+  body: 'Mirror notes\n\n<!-- lightread-mirror-sizes {"BookIsland_v1.4.0_android_arm64.apk":70519328} -->',
   created_at: '2026-10-04T08:00:00+08:00',
   assets: [
     { name: `${tag}.zip`, type: 'source', browser_download_url: `https://raw.gitcode.com/x/${tag}.zip` },
@@ -257,10 +257,10 @@ const route = handlers => async (url, ...rest) => {
 }
 
 test('mirror URLs are derived from the GitHub tag and file name', () => {
-  assert.equal(mirrorDownloadUrl('v1.8.0', 'LightRead_1.8.0_x64-setup.exe'), `${GC_DL}/v1.8.0/LightRead_1.8.0_x64-setup.exe`)
+  assert.equal(mirrorDownloadUrl('v1.8.0', 'BookIsland_1.8.0_x64-setup.exe'), `${GC_DL}/v1.8.0/BookIsland_1.8.0_x64-setup.exe`)
   assert.equal(mirrorDownloadUrl('v1.8.0', 'a b#.deb'), `${GC_DL}/v1.8.0/a%20b%23.deb`)
-  assert.deepEqual(parseReleaseDownloadUrl(`${GH_DL}/v1.8.0/LightRead_1.8.0_amd64.AppImage`),
-    { source: 'github', tag: 'v1.8.0', name: 'LightRead_1.8.0_amd64.AppImage' })
+  assert.deepEqual(parseReleaseDownloadUrl(`${GH_DL}/v1.8.0/BookIsland_1.8.0_amd64.AppImage`),
+    { source: 'github', tag: 'v1.8.0', name: 'BookIsland_1.8.0_amd64.AppImage' })
   assert.deepEqual(parseReleaseDownloadUrl(`${GC_DL}/v1.8.0/a%20b.deb?x=1`), { source: 'gitcode', tag: 'v1.8.0', name: 'a b.deb' })
   assert.equal(parseReleaseDownloadUrl(`${GH_DL}/v1.8.0/sub/dir.exe`), null)
   assert.equal(parseReleaseDownloadUrl(`${GH_DL}/v1.8.0/%2F..%2Fx`), null)
@@ -300,7 +300,7 @@ test('SHA256SUMS parsing accepts text and binary markers', () => {
 test('mirror metadata picks the newest complete vX.Y.Z release and rebuilds asset URLs', () => {
   const info = parseMirrorReleases([
     mirrorRelease('tts-models', ['kokoro-multi-lang-v1_1.tar.bz2', 'SHA256SUMS']),
-    mirrorRelease('v1.9.0', ['LightRead_v1.9.0_android_arm64.apk']),
+    mirrorRelease('v1.9.0', ['BookIsland_v1.9.0_android_arm64.apk']),
     mirrorRelease('v2.0.0', ['x.apk', 'SHA256SUMS'], { prerelease: true }),
     mirrorRelease('v1.4.0', [apk.name, dmg.name, 'SHA256SUMS']),
     mirrorRelease('v1.3.5', ['SHA256SUMS']),
@@ -456,7 +456,7 @@ test('a GitHub download that stops making progress switches to the mirror', asyn
 
 // ---- 安卓应用内下载安装 / 网页版选源 ----
 
-const APK = 'LightRead_v1.4.0_android_arm64.apk'
+const APK = 'BookIsland_v1.4.0_android_arm64.apk'
 const ANDROID_SHA = 'a'.repeat(64)
 const fakeBridge = ({ allowed = true, status } = {}) => {
   const bridge = {
@@ -465,7 +465,7 @@ const fakeBridge = ({ allowed = true, status } = {}) => {
     openInstallPermission() { this.settingsOpened++ },
     install(name) { this.installs.push(name); return status ?? (this.allowed ? 'ok' : 'permission') },
   }
-  globalThis.LightReadUpdater = bridge
+  globalThis.BookIslandUpdater = bridge
   return bridge
 }
 const nativeDownloads = ({ fail = [], sha256 = ANDROID_SHA } = {}) => async (cmd, args) => {
@@ -488,7 +488,7 @@ test('in-app install is offered on desktop and in the Android app, but not in ph
   state.native = false
   assert.equal(canInAppInstall(), false)
   state.native = true
-  delete globalThis.LightReadUpdater
+  delete globalThis.BookIslandUpdater
   Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { userAgent: 'Mozilla/5.0 (X11; Linux x86_64)' } })
   assert.equal(canInAppInstall(), true)
 })
@@ -542,7 +542,7 @@ test('Android refuses to install a download that does not match SHA256SUMS', asy
 })
 
 test('after GitHub was unreachable, downloads and checksums go to GitCode first', async () => {
-  state.storage.set('lightread-update-source', JSON.stringify({ source: 'gitcode', at: Date.now() }))
+  state.storage.set('bookisland-update-source', JSON.stringify({ source: 'gitcode', at: Date.now() }))
   assert.equal(githubUnreachable(), true)
   assert.deepEqual(downloadPlan(`${GH_DL}/v1.8.0/app.apk`).map(step => [step.source, step.url]), [
     ['gitcode', `${GC_DL}/v1.8.0/app.apk`],
@@ -579,11 +579,11 @@ test('without install permission the user is sent to settings and the install re
   // 太久以前的待安装记录不再自动打开
   bridge.allowed = false
   assert.equal(await openInstaller(path), 'needs-permission')
-  const record = JSON.parse(state.storage.get('lightread-update-pending-install'))
-  state.storage.set('lightread-update-pending-install', JSON.stringify({ ...record, at: Date.now() - 31 * 60_000 }))
+  const record = JSON.parse(state.storage.get('bookisland-update-pending-install'))
+  state.storage.set('bookisland-update-pending-install', JSON.stringify({ ...record, at: Date.now() - 31 * 60_000 }))
   bridge.allowed = true
   assert.equal(resumePendingInstall(), false)
-  assert.equal(state.storage.has('lightread-update-pending-install'), false)
+  assert.equal(state.storage.has('bookisland-update-pending-install'), false)
 })
 
 test('a vanished download asks for a fresh download', async () => {
@@ -622,7 +622,7 @@ test('phone browsers open GitHub when it answers quickly, otherwise the GitCode 
   let probes = 0
   globalThis.fetch = async () => { probes++; return {} }
   await openDownload(RELEASES_URL)
-  state.storage.set('lightread-update-source', JSON.stringify({ source: 'gitcode', at: Date.now() }))
+  state.storage.set('bookisland-update-source', JSON.stringify({ source: 'gitcode', at: Date.now() }))
   await openDownload(link)
   assert.equal(probes, 0)
   assert.deepEqual(opens, [[RELEASES_URL, '_blank', 'noopener'], [`${GC_DL}/v1.4.0/${APK}`, '_blank', 'noopener']])

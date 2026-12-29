@@ -3,26 +3,32 @@ import { SITE_PRIVACY_URL } from '../services/siteLinks'
 import { openExternal } from '../services/externalLinks'
 import { askConfirm } from '../services/confirm'
 import AppSelect from '../components/AppSelect.vue'
+import { acquireBackupActivity, backupActivity } from '../services/backupActivity.ts'
+import DriveConnectionsDialog from '../components/settings/DriveConnectionsDialog.vue'
+import CloudBackupCard from '../components/settings/CloudBackupCard.vue'
+import MigrationDialog from '../components/MigrationDialog.vue'
 import AppModal from '../components/AppModal.vue'
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { MQ, useMediaQuery } from '../composables/useMediaQuery'
+import SettingsHelp from '../components/settings/SettingsHelp.vue'
 import { getStorage, isTauri } from '../storage'
 import { useSettings } from '../stores/settings'
 import { useLibrary } from '../stores/library'
 import {
   exportBackup,
   exportBackupToFile,
-  importBackupFromFile,
-  importBackup,
+  prepareBackup,
+  prepareBackupFromFile,
+  backupExportSummary,
+  type PreparedBackup,
+  type MigrationOptions,
+  type MigrationResult,
   LIBRARY_ARCHIVE_EXTENSION,
 } from '../services/backup'
-import { backupToWebdav, restoreFromWebdav, testWebdav, verifyWebdav, WebdavConnectError, type WebdavDraft } from '../services/webdav'
+import { prepareWebdavRestore, testWebdav, verifyWebdav, WebdavConnectError, type WebdavDraft } from '../services/webdav'
 import { detectProvider, displayHost, providerOf, WEBDAV_PROVIDERS, type WebdavProviderId } from '../services/webdavProviders'
 import { requestAutoSync, syncConfigured, syncNow, syncState, waitForSync } from '../services/sync'
 import type { SyncResult } from '../services/sync/types'
-import { accountState, isLoggedIn } from '../services/account'
-import AccountCard from '../components/settings/AccountCard.vue'
 import AboutLinks from '../components/settings/AboutLinks.vue'
 import FeedbackDialog from '../components/FeedbackDialog.vue'
 import { fetchRemote } from '../services/net'
@@ -55,6 +61,7 @@ import {
 /** 设置首页「反馈问题或建议」 */
 const feedbackOpen = ref(false)
 const settings = useSettings()
+const connectionsOpen = ref(false)
 
 // ---- 摸鱼模式: 老板键用「点按后按下新组合键」录制, 格式与原生全局快捷键一致 ----
 const stealthAvailable = stealthSupported()
@@ -104,10 +111,31 @@ const isAndroid = /Android/i.test(navigator.userAgent)
 const library = useLibrary()
 
 const storageKind = ref('')
-const busy = ref('')
-/** busy 提示显示在哪张卡片: WebDAV 操作在「账号与同步」, 本地导入导出在「数据」 */
+const localBusy = ref('')
+const busy = computed({get:()=>localBusy.value || (backupActivity.kind ? t('cloudBackup.operationBusy') : ''),set:(value:string)=>{localBusy.value=value}})
+/** busy 提示显示在哪张卡片: WebDAV 操作在「备份与同步」, 本地导入导出在「数据」 */
 const busyScope = ref<'dav' | 'local'>('local')
 const backupInput = ref<HTMLInputElement>()
+const preparedMigration = shallowRef<PreparedBackup>()
+const migrationResult = shallowRef<MigrationResult>()
+let releaseMigration:(()=>void)|undefined
+let migrationDisposed=false
+function closeMigration() { preparedMigration.value=undefined;migrationResult.value=undefined;releaseMigration?.();releaseMigration=undefined }
+onBeforeUnmount(()=>{migrationDisposed=true;if(preparedMigration.value)closeMigration()})
+async function previewMigration(prepare:(progress:(msg:string)=>void)=>Promise<PreparedBackup>) {
+  const release=acquireBackupActivity('local');if(!release)return
+  busyScope.value='local';busy.value=t('settings.readingBackup')
+  try {await waitForSync();const prepared=await prepare(msg=>{busy.value=msg});if(migrationDisposed){release();return}preparedMigration.value=prepared;releaseMigration=release}
+  catch(e){release();toast(failText('settings.restoreFailed',e),'error',6000)}
+  finally{busy.value=''}
+}
+async function confirmMigration(options:MigrationOptions) {
+  const prepared=preparedMigration.value;if(!prepared)return
+  preparedMigration.value=undefined;busyScope.value='local';busy.value=t('settings.readingBackup')
+  try {await waitForSync();migrationResult.value=await prepared.restore(options,msg=>{busy.value=msg});await library.refresh()}
+  catch(e){toast(failText('settings.restoreFailed',e),'error',6000)}
+  finally{busy.value='';releaseMigration?.();releaseMigration=undefined}
+}
 
 // ---- WebDAV 网盘 ----
 // 未连接: 选服务商 → 填账号与 (应用) 密码 → 「连接」一次完成校验、保存、开自动同步与首次同步.
@@ -180,7 +208,8 @@ watch(() => [davDraft.address, davDraft.user, davDraft.pass], () => {
   if (!davStage.value) { davError.value = ''; davErrorKind.value = '' }
 })
 
-function startDavEdit() {
+async function startDavEdit() {
+  if ((settings.webdavSyncAuto || settings.cloudBackup.enabled && settings.cloudBackup.useSync) && !await askConfirm(t('drive.editWarning'))) return
   resetDavDraft()
   davEditing.value = true
   davPicked.value = true
@@ -226,27 +255,17 @@ async function connectWebdav() {
     }
     return
   }
+  await waitForSync()
+  settings.webdavSyncAuto = false
   settings.webdavProvider = davDraft.provider
   settings.webdavUrl = url
   settings.webdavUser = davDraft.user.trim()
   settings.webdavPass = davDraft.pass
-  // 连网盘就是为了同步: 打开自动同步, 立刻同步一次
-  settings.webdavSyncAuto = true
-  davStage.value = 'sync'
-  const name = t(`webdav.provider.${davDraft.provider}`)
-  try {
-    const r = await syncNow()
-    // 有实际下载 / 待补文件时才附上同步明细, 否则一句「已连接」即可
-    const detail = r.downloadedBooks > 0 || r.pendingBooks > 0 ? ' · ' + syncResultText(r) : ''
-    toast(t('webdav.connectedToast', { name }) + detail, 'success', detail ? 6000 : 4000)
-  } catch (e: any) {
-    // 已通过校验并保存; 首次同步的错误留在同步状态行
-    toast(errorText(e, t('sync.failed')), 'error', 6000)
-  } finally {
-    davStage.value = ''
-    davEditing.value = false
-    davPicked.value = false
-  }
+  settings.webdavSyncAuto = false
+  davStage.value = ''
+  davEditing.value = false
+  davPicked.value = false
+  toast(t('webdav.connectedToast', { name: t('webdav.provider.'+davDraft.provider) }), 'success')
 }
 
 const showDavDisconnect = ref(false)
@@ -292,32 +311,20 @@ async function davTest() {
   }
 }
 
-async function davBackup() {
-  busyScope.value = 'dav'
-  busy.value = t('webdav.preparingBackup')
-  davInfo.value = null
-  try {
-    await backupToWebdav(msg => (busy.value = msg))
-    toast(t('webdav.backedUp'), 'success')
-  } catch (e: any) {
-    toast(errorText(e, t('webdav.backupFailed')), 'error', 6000)
-  } finally {
-    busy.value = ''
-  }
-}
-
 async function davRestore() {
-  if (!(await askConfirm(t('webdav.restoreConfirm')))) return
+  const release=acquireBackupActivity('local');if(!release)return
   busyScope.value = 'dav'
   busy.value = t('webdav.connectingCloud')
   davInfo.value = null
   try {
-    const result = await restoreFromWebdav(msg => (busy.value = msg))
-    await library.refresh()
-    toast(t('webdav.restoreDone', { books: result.books, annotations: result.annotations }), 'success', 5000)
+    await waitForSync()
+    const prepared = await prepareWebdavRestore(msg => (busy.value = msg))
+    if(migrationDisposed){release();return}
+    preparedMigration.value=prepared;releaseMigration=release
   } catch (e: any) {
     toast(errorText(e, t('settings.restoreFailed')), 'error', 6000)
   } finally {
+    if(!preparedMigration.value)release()
     busy.value = ''
   }
 }
@@ -332,20 +339,9 @@ const DAV_PROVIDER_ICONS: Record<WebdavProviderId, string> = {
   other: 'M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1',
 }
 
-// ---- 轻阅账号 (登录流程见 components/settings/AccountCard.vue) ----
-const loggedIn = computed(() => {
-  void accountState.token
-  try {
-    return isLoggedIn()
-  } catch {
-    return !!accountState.token
-  }
-})
-
 // ---- 多端同步 ----
-// accountState.token / settings.webdavUrl 是响应式的, 放进 computed 后登录状态或地址变化会重新判断
+// WebDAV 配置变化时更新同步状态
 const syncReady = computed(() => {
-  void accountState.token
   void settings.webdavUrl
   try {
     return syncConfigured()
@@ -355,7 +351,6 @@ const syncReady = computed(() => {
 })
 const syncTargetNames = computed(() => {
   const names: string[] = []
-  if (loggedIn.value) names.push(t('account.title'))
   if (davConnected.value) names.push(t(`webdav.provider.${davProviderId.value}`))
   return names.join(t('sync.targetSep'))
 })
@@ -433,85 +428,69 @@ watch(() => settings.syncSettings, on => {
   if (on) requestAutoSync('settings')
 })
 
-// ---- 分区导航 (吸顶, 随滚动高亮当前分区) ----
+// ---- 分区导航: 左侧分类, 右侧当前内容; URL 支持深链与历史导航 ----
 const navSections = computed(() => [
-  { id: 'sync', label: t('settings.syncSection') },
+  { id: 'sync', label: t('settings.dataManagement') },
   { id: 'general', label: t('settings.general') },
   { id: 'features', label: t('settings.features') },
   { id: 'reading', label: t('settings.navReading') },
   { id: 'ai', label: t('settings.aiTitle') },
-  ...(paperAgentRuntimeAvailable() ? [{ id: 'agents', label: t('settings.paperAgentsTitle') }] : []),
-  { id: 'data', label: t('settings.data') },
+  ...(settings.features.papers && paperAgentRuntimeAvailable() ? [{ id: 'agents', label: t('settings.paperAgentsTitle') }] : []),
   { id: 'network', label: t('settings.network') },
   { id: 'about', label: t('settings.about') },
 ])
-const activeSection = ref('sync')
-const rootEl = ref<HTMLElement>()
-const navEl = ref<HTMLElement>()
-let scroller: HTMLElement | null = null
-let spyFrame = 0
-/** 点击跳转的平滑滚动期间不随滚动改高亮, 免得高亮在途经的分区间跳动 */
-let spyLockUntil = 0
-
-function updateActiveSection() {
-  spyFrame = 0
-  if (!scroller || Date.now() < spyLockUntil) return
-  const navBottom = navEl.value?.getBoundingClientRect().bottom ?? 0
-  let current = navSections.value[0]?.id ?? ''
-  for (const s of navSections.value) {
-    const el = document.getElementById(`settings-${s.id}`)
-    if (el && el.getBoundingClientRect().top <= navBottom + 32) current = s.id
-  }
-  // 滚到底时最后几个短分区够不到顶部, 直接高亮最后一个
-  if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 4) {
-    current = navSections.value[navSections.value.length - 1]?.id ?? current
-  }
-  setActiveSection(current)
-}
-
-function setActiveSection(id: string) {
-  if (activeSection.value === id) return
-  activeSection.value = id
-  // 横向滚动的导航条把当前项带进可视区 (只滚导航条自身)
-  nextTick(() => {
-    const nav = navEl.value
-    const chip = nav?.querySelector<HTMLElement>(`[data-section="${id}"]`)
-    if (!nav || !chip) return
-    const left = chip.offsetLeft - 16
-    const right = chip.offsetLeft + chip.offsetWidth + 16 - nav.clientWidth
-    if (nav.scrollLeft > left) nav.scrollTo({ left, behavior: 'smooth' })
-    else if (nav.scrollLeft < right) nav.scrollTo({ left: right, behavior: 'smooth' })
-  })
-}
-
-function onSettingsScroll() {
-  if (!spyFrame) spyFrame = requestAnimationFrame(updateActiveSection)
-}
-
-function jumpTo(id: string) {
-  const el = document.getElementById(`settings-${id}`)
-  if (!el) return
-  // 默认收起的分区: 跳过去时先展开
-  if (id === 'agents') setAgentsOpen(true)
-  const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-  spyLockUntil = Date.now() + (reduce ? 50 : 700)
-  setActiveSection(id)
-  el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' })
-  // 焦点跟到分区标题, 读屏与键盘用户也能接着往下走
-  el.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true })
-}
-
 const route = useRoute()
 const router = useRouter()
+const activeSection = computed(() => {
+  const requested = route.query.section ?? route.query.page
+  const selected = requested === 'data' ? 'sync' : requested
+  return typeof selected === 'string' && navSections.value.some(section => section.id === selected) ? selected : 'sync'
+})
+const dataTabs = computed(() => [
+  { id: 'sync', label: t('settings.deviceSync'), panel: 'data-panel-sync' },
+  { id: 'backup', label: t('settings.dataBackupRestore'), panel: 'data-panel-backup' },
+  { id: 'storage', label: t('settings.localStorage'), panel: 'settings-data' },
+])
+const dataTab = computed(() => {
+  const tab = route.query.dataTab
+  if (typeof tab === 'string' && dataTabs.value.some(item => item.id === tab)) return tab
+  return (route.query.section ?? route.query.page) === 'data' ? 'storage' : 'sync'
+})
+function selectDataTab(id: string) {
+  void router.push({ query: { ...route.query, section: 'sync', page: phone.value ? 'sync' : undefined, dataTab: id } })
+}
+function onDataTabKey(event: KeyboardEvent, id: string) {
+  const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End']
+  if (!keys.includes(event.key)) return
+  event.preventDefault()
+  const tabs = dataTabs.value, at = tabs.findIndex(tab => tab.id === id)
+  const index = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (at + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length
+  selectDataTab(tabs[index].id)
+  nextTick(() => rootEl.value?.querySelector<HTMLElement>('#data-tab-' + tabs[index].id)?.focus())
+}
+const rootEl = ref<HTMLElement>()
+let scroller: HTMLElement | null = null
+
+async function jumpTo(id: string) {
+  if (!navSections.value.some(section => section.id === id)) return
+  if (id === 'agents') setAgentsOpen(true)
+  await router.push({ query: { ...route.query, page: undefined, section: id } })
+  await nextTick()
+  rootEl.value?.querySelector<HTMLElement>(`#settings-${id} h2`)?.focus({ preventScroll: true })
+}
+watch(activeSection, () => nextTick(() => {
+  if (!phone.value) scroller?.scrollTo({ top: 0 })
+}))
 
 // ---- 手机 (≤720px): 分组列表 + 二级页; 二级页就是下面的各分区, 由 ?page= 驱动, 系统返回键退回列表 ----
-const phone = useMediaQuery(MQ.phone)
+const phone = ref(false)
 const phonePage = computed(() => {
-  const page = route.query.page
+  const requested = route.query.page
+  const page = requested === 'data' ? 'sync' : requested
   return phone.value && typeof page === 'string' && navSections.value.some(s => s.id === page) ? page : ''
 })
 const phonePageTitle = computed(() => navSections.value.find(s => s.id === phonePage.value)?.label ?? '')
-const showSection = (id: string) => !phone.value || phonePage.value === id
+const showSection = (id: string) => phone.value ? phonePage.value === id : activeSection.value === id
 function openPhonePage(id: string) {
   if (id === 'agents') setAgentsOpen(true)
   void router.push({ query: { ...route.query, page: id } })
@@ -526,7 +505,6 @@ const phoneSheet = ref<'' | 'appearance' | 'language' | 'goal' | 'pdf' | 'backup
 const appearanceLabel = computed(() => t(APPEARANCE_OPTIONS.find(o => o.value === settings.appearance)?.labelKey ?? 'settings.appearanceSystem'))
 const GOAL_PRESETS = [0, 10, 15, 20, 30, 45, 60, 90, 120]
 const goalOptions = computed(() => [...new Set([...GOAL_PRESETS, settings.dailyGoalMinutes])].sort((a, b) => a - b))
-const accountEmail = computed(() => accountState.account?.email ?? '')
 const aiProviderLabel = computed(() => t(`aiProvider.${aiPreset.value.id}`))
 const proxyValue = computed(() => (isTauri() ? settings.httpProxy : settings.corsProxy) ? t('settings.proxyOn') : t('settings.proxyOff'))
 function pickSheet(run: () => void) {
@@ -546,19 +524,14 @@ async function resetTypographyConfirmed() {
 
 onMounted(() => {
   scroller = rootEl.value?.closest<HTMLElement>('.main') ?? null
-  scroller?.addEventListener('scroll', onSettingsScroll, { passive: true })
-  // 深链: /settings?section=agents 直接定位 (并展开) 对应分区; 手机上直接进对应二级页
-  const section = typeof route.query.section === 'string' ? route.query.section : ''
-  if (!section || !navSections.value.some(s => s.id === section)) return
-  if (phone.value) {
-    if (section === 'agents') setAgentsOpen(true)
-    void router.replace({ query: { page: section } })
-  } else nextTick(() => jumpTo(section))
+  if (activeSection.value === 'agents') setAgentsOpen(true)
+  const requested = route.query.section
+  const section = requested === 'data' ? 'sync' : requested
+  if (phone.value && typeof section === 'string' && navSections.value.some(s => s.id === section)) {
+    void router.replace({ query: { ...route.query, section: undefined, page: section, dataTab: requested === 'data' ? 'storage' : route.query.dataTab } })
+  }
 })
-onBeforeUnmount(() => {
-  scroller?.removeEventListener('scroll', onSettingsScroll)
-  if (spyFrame) cancelAnimationFrame(spyFrame)
-})
+onBeforeUnmount(() => { scroller = null })
 
 // ---- 代理配置 (桌面端) ----
 const PROXY_SCHEMES: Array<{ label?: string; labelKey?: string; value: string }> = [
@@ -660,7 +633,7 @@ const paperAgentStatuses = ref<Record<PaperAgentEngine, PaperAgentEngineStatus |
 const checkingPaperAgents = ref(false)
 
 /** 论文 Agent 分区默认收起 (多数人用默认引擎即可); 展开状态记在本机, 读写失败就当收起 */
-const AGENTS_OPEN_KEY = 'lightread-settings-agents-open'
+const AGENTS_OPEN_KEY = 'bookisland-settings-agents-open'
 function readAgentsOpen(): boolean {
   try {
     return localStorage.getItem(AGENTS_OPEN_KEY) === '1'
@@ -798,7 +771,7 @@ const installing = ref('')
 const installedPath = ref('')
 /** 安卓应用: 安装包存在应用缓存里, 不展示路径, 只给「安装」按钮 */
 const isAndroidApp = isTauri() && isAndroid
-/** 安卓: 等用户允许轻阅安装应用 (从设置页回来时重新判断) */
+/** 安卓: 等用户允许书屿安装应用 (从设置页回来时重新判断) */
 const needsInstallPermission = ref(false)
 const refreshInstallPermission = () => {
   if (needsInstallPermission.value && document.visibilityState !== 'hidden') {
@@ -818,7 +791,7 @@ async function downloadOption(d: DownloadOption) {
   installedPath.value = ''
   needsInstallPermission.value = false
   try {
-    const fileName = decodeURIComponent(d.url.split('/').pop() ?? 'LightRead-installer')
+    const fileName = decodeURIComponent(d.url.split('/').pop() ?? 'BookIsland-installer')
     installedPath.value = await downloadInstaller(d.url, fileName, p => {
       installing.value = p.fraction != null
         ? t('update.downloadingPct', { pct: (p.fraction * 100).toFixed(0), received: p.receivedMB, total: p.totalMB })
@@ -870,7 +843,7 @@ async function changeLibraryRoot() {
     }
     settings.libraryRoot = picked
     // 设置持久化有 300ms 防抖, 直接落盘后重载
-    localStorage.setItem('lightread-settings', JSON.stringify(settings.$state))
+    localStorage.setItem('bookisland-settings', JSON.stringify(settings.$state))
     toast(t('settings.locationSwitched'), 'success')
     setTimeout(() => location.reload(), 800)
   } catch (e: any) {
@@ -882,15 +855,19 @@ async function changeLibraryRoot() {
 async function resetLibraryRoot() {
   if (!(await askConfirm(t('settings.resetLocationConfirm')))) return
   settings.libraryRoot = ''
-  localStorage.setItem('lightread-settings', JSON.stringify(settings.$state))
+  localStorage.setItem('bookisland-settings', JSON.stringify(settings.$state))
   setTimeout(() => location.reload(), 300)
 }
 
 async function doExport() {
+  const release=acquireBackupActivity('local');if(!release)return
   busyScope.value = 'local'
   busy.value = t('settings.preparingExport')
   try {
-    const fileName = `lightread-library-${new Date().toISOString().slice(0, 10)}${LIBRARY_ARCHIVE_EXTENSION}`
+    await waitForSync()
+    const summary=await backupExportSummary()
+    if(summary.omitted && !await askConfirm(t('migration.exportOmittedConfirm',{n:summary.omitted})))return
+    const fileName = `bookisland-library-${new Date().toISOString().slice(0, 10)}${LIBRARY_ARCHIVE_EXTENSION}`
     if (isTauri() && !isAndroid) {
       // 桌面: 先选保存位置, 再由原生层流式写包 (书不经 WebView, 大书库不爆内存)
       const { save } = await import('@tauri-apps/plugin-dialog')
@@ -903,12 +880,13 @@ async function doExport() {
       a.href = URL.createObjectURL(blob)
       a.download = fileName
       a.click()
-      URL.revokeObjectURL(a.href)
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000)
     }
-    toast(t('settings.backupExported'), 'success')
+    toast(t('migration.exportDone',{books:summary.books,omitted:summary.omitted}), 'success',6000)
   } catch (e: any) {
     toast(failText('settings.exportFailed', e), 'error', 5000)
   } finally {
+    release()
     busy.value = ''
   }
 }
@@ -920,8 +898,8 @@ async function pickBackup() {
     return
   }
   const { open } = await import('@tauri-apps/plugin-dialog')
-  const src = await open({ multiple: false, directory: false, filters: [{ name: 'BookIsland', extensions: ['zip', 'lightread'] }] })
-  if (typeof src === 'string') await runImport(msg => importBackupFromFile(src, msg))
+  const src = await open({ multiple: false, directory: false, filters: [{ name: 'BookIsland', extensions: ['zip', 'bookisland'] }] })
+  if (typeof src === 'string') await previewMigration(msg => prepareBackupFromFile(src, msg))
 }
 
 async function doImport(e: Event) {
@@ -929,22 +907,9 @@ async function doImport(e: Event) {
   const file = input.files?.[0]
   input.value = ''
   if (!file) return
-  await runImport(msg => importBackup(file, msg))
+  await previewMigration(msg => prepareBackup(file, msg))
 }
 
-async function runImport(run: (onProgress: (msg: string) => void) => ReturnType<typeof importBackup>) {
-  busyScope.value = 'local'
-  busy.value = t('settings.readingBackup')
-  try {
-    const result = await run(msg => (busy.value = msg))
-    await library.refresh()
-    toast(t('settings.importDone', { books: result.books, annotations: result.annotations, sources: result.sources }), 'success', 5000)
-  } catch (e: any) {
-    toast(failText('settings.restoreFailed', e), 'error', 5000)
-  } finally {
-    busy.value = ''
-  }
-}
 
 const APPEARANCE_OPTIONS = [
   { value: 'system', labelKey: 'settings.appearanceSystem', icon: 'M4 5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5zm4 16h8m-4-5v5' },
@@ -954,11 +919,11 @@ const APPEARANCE_OPTIONS = [
 </script>
 
 <template>
-  <div ref="rootEl" class="settings" :class="{ 'phone-sub': !!phonePage }">
+  <div ref="rootEl" class="settings" :class="{ 'phone-sub': !!phonePage, 'settings--desktop': !phone }">
     <template v-if="!phone">
       <h1>{{ t('settings.title') }}</h1>
 
-      <nav ref="navEl" class="settings-nav" :aria-label="t('settings.navLabel')">
+      <nav class="settings-nav" :aria-label="t('settings.navLabel')">
         <button
           v-for="s in navSections"
           :key="s.id"
@@ -967,6 +932,7 @@ const APPEARANCE_OPTIONS = [
           :class="{ active: activeSection === s.id }"
           :aria-current="activeSection === s.id ? 'true' : undefined"
           :data-section="s.id"
+          :aria-controls="`settings-${s.id}`"
           @click="jumpTo(s.id)"
         >{{ s.label }}</button>
       </nav>
@@ -981,20 +947,19 @@ const APPEARANCE_OPTIONS = [
       <span class="pl-navtitle">{{ phonePageTitle }}</span>
     </nav>
 
-    <!-- 手机设置首页: 账号卡 + 分组列表 -->
+    <!-- 手机设置首页: 备份与同步入口 + 分组列表 -->
     <div v-else class="phone-settings">
       <h1>{{ t('settings.title') }}</h1>
 
       <button type="button" class="pl-account" @click="openPhonePage('sync')">
         <span class="pl-avatar" aria-hidden="true">
-          <template v-if="loggedIn && accountEmail">{{ accountEmail.charAt(0).toUpperCase() }}</template>
-          <svg v-else viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4.5 20a7.5 7.5 0 0 1 15 0"/></svg>
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8.5a4.75 4.75 0 0 1-.25 9.5H7z"/><path d="m9.5 13.5 2 2 3.5-4"/></svg>
         </span>
         <span class="pl-text">
-          <span class="pl-account-title">{{ loggedIn ? accountEmail : syncReady ? syncTargetNames : t('settings.phoneLogin') }}</span>
+          <span class="pl-account-title">{{ t('settings.dataManagement') }}</span>
           <span class="pl-account-sub" :class="{ error: syncStatus.error }">
             <span v-if="syncReady && !syncStatus.error" class="pl-dot" aria-hidden="true" />
-            {{ syncReady ? syncStatus.text : t('settings.phoneLoginDesc') }}
+            {{ syncReady ? syncStatus.text : t('settings.backupSyncEntryDesc') }}
           </span>
         </span>
         <span
@@ -1051,7 +1016,7 @@ const APPEARANCE_OPTIONS = [
           <span class="pl-text"><span class="pl-title">{{ t('settings.aiTitle') }}</span></span>
           <span class="pl-value">{{ aiProviderLabel }}</span><svg class="pl-chev" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m9 6 6 6-6 6"/></svg>
         </button>
-        <button v-if="paperAgentRuntimeAvailable()" type="button" class="pl-row" @click="openPhonePage('agents')">
+        <button v-if="settings.features.papers && paperAgentRuntimeAvailable()" type="button" class="pl-row" @click="openPhonePage('agents')">
           <span class="pl-ico tone-gray" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H4zM8 20h8M12 16v4M8 9l2 2-2 2M13 13h3"/></svg></span>
           <span class="pl-text"><span class="pl-title">{{ t('settings.paperAgentsTitle') }}</span></span>
           <span class="pl-value">{{ agentsSummary.label }}</span><svg class="pl-chev" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m9 6 6 6-6 6"/></svg>
@@ -1061,6 +1026,14 @@ const APPEARANCE_OPTIONS = [
       <div class="pl-label">{{ t('settings.features') }}</div>
       <div class="pl-group">
         <label class="pl-row">
+          <span class="pl-ico tone-warning" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg></span>
+          <span class="pl-text"><span class="pl-title">{{ t('settings.featurePapers') }}</span><span class="pl-desc">{{ t('settings.featurePapersDesc') }}</span></span>
+          <span class="switch">
+            <input v-model="settings.features.papers" type="checkbox" role="switch" :aria-label="t('settings.featurePapers')" :aria-checked="settings.features.papers" />
+            <span class="switch-track" aria-hidden="true"></span>
+          </span>
+        </label>
+<label class="pl-row">
           <span class="pl-ico tone-warning" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg></span>
           <span class="pl-text"><span class="pl-title">{{ t('settings.featureBooklists') }}</span><span class="pl-desc">{{ t('settings.featureBooklistsDesc') }}</span></span>
           <span class="switch">
@@ -1084,7 +1057,7 @@ const APPEARANCE_OPTIONS = [
 
       <div class="pl-label">{{ t('settings.data') }}</div>
       <div class="pl-group">
-        <button type="button" class="pl-row" @click="phoneSheet = 'backup'">
+        <button type="button" class="pl-row" @click="selectDataTab('backup')">
           <span class="pl-ico tone-brand" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5zM3 7.5l9 4.5 9-4.5M12 12v9"/></svg></span>
           <span class="pl-text"><span class="pl-title">{{ t('settings.backupRestore') }}</span><span class="pl-desc">{{ t('settings.backupDesc') }}</span></span><svg class="pl-chev" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m9 6 6 6-6 6"/></svg>
         </button>
@@ -1121,11 +1094,16 @@ const APPEARANCE_OPTIONS = [
       <FeedbackDialog v-if="feedbackOpen" @close="feedbackOpen = false" />
     </div>
 
-    <!-- 账号与同步 -->
-    <section v-show="showSection('sync')" id="settings-sync" class="card section sync-section" :class="{ 'account-first': loggedIn }" aria-labelledby="settings-sync-heading">
-      <h2 id="settings-sync-heading" tabindex="-1">{{ t('settings.syncSection') }}</h2>
+    <!-- 备份与同步 -->
+    <section v-show="showSection('sync')" id="settings-sync" class="card section sync-section" aria-labelledby="settings-sync-heading">
+      <h2 id="settings-sync-heading" tabindex="-1">{{ t('settings.dataManagement') }}</h2>
+      <div class="data-tabs" role="tablist" :aria-label="t('settings.dataManagement')">
+        <button v-for="tab in dataTabs" :key="tab.id" :id="'data-tab-' + tab.id" type="button" role="tab" :aria-selected="dataTab === tab.id" :aria-controls="tab.panel" :tabindex="dataTab === tab.id ? 0 : -1" @click="selectDataTab(tab.id)" @keydown="onDataTabKey($event, tab.id)">{{ tab.label }}</button>
+      </div>
+      <div v-show="dataTab === 'sync'" id="data-panel-sync" role="tabpanel" aria-labelledby="data-tab-sync">
 
-      <!-- 同步状态: 账号与 WebDAV 共用, 有同步目标时显示 -->
+
+      <!-- 已连接 WebDAV 时显示同步状态 -->
       <div v-if="syncReady" class="sync-bar">
         <div class="sync-bar-main">
           <span class="sync-bar-icon" :class="{ error: syncStatus.error }" aria-hidden="true">
@@ -1142,23 +1120,21 @@ const APPEARANCE_OPTIONS = [
           </button>
         </div>
         <div class="sync-toggles">
-          <label class="toggle-row">
+          <label for="pc-toggle-1" class="toggle-row">
             <span class="toggle-text">
-              <span class="row-title">{{ t('sync.auto') }}</span>
-              <span class="row-desc">{{ t('sync.autoHint') }}</span>
+              <span class="row-title">{{ t('sync.auto') }} <SettingsHelp :text="t('sync.autoHint')" :label="t('sync.auto')" /></span>
             </span>
             <span class="switch">
-              <input v-model="settings.webdavSyncAuto" type="checkbox" role="switch" :aria-checked="settings.webdavSyncAuto" />
+              <input id="pc-toggle-1" v-model="settings.webdavSyncAuto" type="checkbox" role="switch" :aria-checked="settings.webdavSyncAuto" />
               <span class="switch-track" aria-hidden="true"></span>
             </span>
           </label>
-          <label class="toggle-row">
+          <label for="pc-toggle-2" class="toggle-row">
             <span class="toggle-text">
-              <span class="row-title">{{ t('sync.settings') }}</span>
-              <span class="row-desc">{{ t('sync.settingsHint') }}</span>
+              <span class="row-title">{{ t('sync.settings') }} <SettingsHelp :text="t('sync.settingsHint')" :label="t('sync.settings')" /></span>
             </span>
             <span class="switch">
-              <input v-model="settings.syncSettings" type="checkbox" role="switch" :aria-checked="settings.syncSettings" />
+              <input id="pc-toggle-2" v-model="settings.syncSettings" type="checkbox" role="switch" :aria-checked="settings.syncSettings" />
               <span class="switch-track" aria-hidden="true"></span>
             </span>
           </label>
@@ -1180,18 +1156,15 @@ const APPEARANCE_OPTIONS = [
         <router-link v-if="settings.features.transfer" to="/transfer" class="transfer-entry">
           <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M16.3 3.3a1 1 0 0 1 1.4 0l3 3a1 1 0 0 1 0 1.4l-3 3a1 1 0 1 1-1.4-1.4L17.58 8H5a1 1 0 0 1 0-2h12.59l-1.3-1.3a1 1 0 0 1 0-1.4zM7.7 13.3a1 1 0 0 1 0 1.4L6.42 16H19a1 1 0 1 1 0 2H6.41l1.3 1.3a1 1 0 1 1-1.42 1.4l-3-3a1 1 0 0 1 0-1.4l3-3a1 1 0 0 1 1.42 0z" /></svg>
           <span class="toggle-text">
-            <span class="row-title">{{ t('transfer.settingsEntry') }}</span>
-            <span class="row-desc">{{ t('transfer.settingsEntryDesc') }}</span>
+            <span class="row-title">{{ t('transfer.settingsEntry') }} <SettingsHelp :text="t('transfer.settingsEntryDesc')" :label="t('transfer.settingsEntry')" /></span>
           </span>
           <svg class="transfer-entry-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
         </router-link>
       </div>
 
-      <!-- 轻阅账号 -->
-      <div class="sync-block account-block">
-        <AccountCard />
-      </div>
 
+      <button class="btn" type="button" :disabled="!!busy||syncState.running" @click="connectionsOpen=true">{{ t('drive.manage') }}</button>
+      <DriveConnectionsDialog desktop v-if="connectionsOpen" :select-on-save="false" @close="connectionsOpen=false" />
       <!-- WebDAV 网盘 -->
       <div class="sync-block webdav-block">
         <template v-if="!davShowForm">
@@ -1213,13 +1186,12 @@ const APPEARANCE_OPTIONS = [
               <button class="btn btn-sm" :disabled="!!busy" @click="openDavDisconnect">{{ t('webdav.disconnect') }}</button>
             </div>
           </div>
-          <label class="toggle-row sync-files">
+          <label for="pc-toggle-3" class="toggle-row sync-files">
             <span class="toggle-text">
-              <span class="row-title">{{ t('sync.files') }}</span>
-              <span class="row-desc">{{ t('sync.filesHint') }}</span>
+              <span class="row-title">{{ t('sync.files') }} <SettingsHelp :text="t('sync.filesHint')" :label="t('sync.files')" /></span>
             </span>
             <span class="switch">
-              <input v-model="settings.webdavSyncFiles" type="checkbox" role="switch" :aria-checked="settings.webdavSyncFiles" />
+              <input id="pc-toggle-3" v-model="settings.webdavSyncFiles" type="checkbox" role="switch" :aria-checked="settings.webdavSyncFiles" />
               <span class="switch-track" aria-hidden="true"></span>
             </span>
           </label>
@@ -1241,10 +1213,7 @@ const APPEARANCE_OPTIONS = [
             <div class="more-body">
               <div class="action-row">
                 <button class="btn btn-sm" :disabled="!!busy || syncState.running" @click="davTest">{{ t('settings.testConnection') }}</button>
-                <button class="btn btn-sm" :disabled="!!busy || syncState.running" @click="davBackup">{{ t('webdav.backup') }}</button>
-                <button class="btn btn-sm" :disabled="!!busy || syncState.running" @click="davRestore">{{ t('webdav.restore') }}</button>
               </div>
-              <div class="row-desc">{{ t('webdav.backupDesc') }}</div>
               <div v-if="busy && busyScope === 'dav'" class="busy" role="status">{{ busy }}</div>
               <div v-else-if="davInfo" class="dav-info" :class="{ error: davInfo.error }" role="status">{{ davInfo.text }}</div>
             </div>
@@ -1347,6 +1316,36 @@ const APPEARANCE_OPTIONS = [
           </form>
         </template>
       </div>
+      </div>
+      <div v-show="dataTab === 'backup'" id="data-panel-backup" role="tabpanel" aria-labelledby="data-tab-backup">
+      <input ref="backupInput" type="file" accept=".okf.zip,.lightread,.zip" hidden @change="doImport" />
+      <div v-if="busy && busyScope === 'local'" class="busy">{{ busy }}</div>
+      <CloudBackupCard desktop unified-actions :local-busy="!!busy" @export="doExport" @import="pickBackup" />
+      <details class="legacy-backup"><summary>{{ t('backup.legacy') }}</summary><p class="row-desc">{{ t('backup.legacyHint') }}</p><button class="btn" :disabled="!!busy||syncState.running||!settings.webdavUrl" @click="davRestore">{{ t('cloudBackup.restoreLegacy') }}</button><div v-if="busy && busyScope === 'dav'" class="busy" role="status">{{ busy }}</div></details>
+      </div>
+      <div v-show="dataTab === 'storage'" id="settings-data" role="tabpanel" aria-labelledby="data-tab-storage">
+      <div class="row">
+        <div class="row-text">
+          <div class="row-title">{{ t('settings.storageBackend') }}</div>
+          <div class="row-desc">{{ storageKind === 'filesystem' ? t('settings.storageDesktop') : t('settings.storageWeb') }}</div>
+        </div>
+      </div>
+      <div v-if="isTauri()" class="row">
+        <div class="row-text">
+          <div class="row-title">{{ t('settings.storageLocation') }}</div>
+          <div class="row-desc">
+            {{ t('settings.storageLocationDesc') }}<br />
+            {{ t('common.current') }}: <code>{{ settings.libraryRoot || t('settings.defaultAppData') }}</code>
+          </div>
+        </div>
+        <div class="row-actions">
+          <button class="btn" :disabled="!!migrating" @click="changeLibraryRoot">{{ t('settings.changeLocation') }}</button>
+          <button v-if="settings.libraryRoot" class="btn" :disabled="!!migrating" @click="resetLibraryRoot">{{ t('settings.restoreDefault') }}</button>
+        </div>
+      </div>
+      <div v-if="migrating" class="busy">{{ migrating }}</div>
+
+      </div>
     </section>
 
     <!-- 通用 -->
@@ -1363,18 +1362,18 @@ const APPEARANCE_OPTIONS = [
       </div>
       <div class="row">
         <div class="row-text">
-          <div class="row-title">{{ t('settings.appearance') }}</div>
-          <div class="row-desc">{{ t('settings.appearanceDesc') }}</div>
+          <div class="row-title">{{ t('settings.appearance') }} <SettingsHelp :text="t('settings.appearanceDesc')" :label="t('settings.appearance')" /></div>
         </div>
-        <div class="segmented" role="group" :aria-label="t('settings.appearance')">
+        <div class="appearance-options" role="group" :aria-label="t('settings.appearance')">
           <button
             v-for="opt in APPEARANCE_OPTIONS"
             :key="opt.value"
             :aria-pressed="settings.appearance === opt.value"
+            :aria-label="t(opt.labelKey)"
             :class="{ active: settings.appearance === opt.value }"
             @click="settings.appearance = opt.value"
           >
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="opt.icon" /></svg>
+            <span class="appearance-preview" :data-theme="opt.value" aria-hidden="true"><span></span><span></span><span></span></span>
             {{ t(opt.labelKey) }}
           </button>
         </div>
@@ -1385,23 +1384,30 @@ const APPEARANCE_OPTIONS = [
     <section v-show="showSection('features')" id="settings-features" class="card section" aria-labelledby="settings-features-heading">
       <h2 id="settings-features-heading" tabindex="-1">{{ t('settings.features') }}</h2>
       <p class="section-desc">{{ t('settings.featuresDesc') }}</p>
-      <label class="toggle-row">
+      <label for="pc-toggle-4" class="toggle-row">
         <span class="toggle-text">
-          <span class="row-title">{{ t('settings.featureBooklists') }}</span>
-          <span class="row-desc">{{ t('settings.featureBooklistsDesc') }}</span>
+          <span class="row-title">{{ t('settings.featurePapers') }} <SettingsHelp :text="t('settings.featurePapersDesc')" :label="t('settings.featurePapers')" /></span>
         </span>
         <span class="switch">
-          <input v-model="settings.features.recommendedBooklists" type="checkbox" role="switch" :aria-label="t('settings.featureBooklists')" :aria-checked="settings.features.recommendedBooklists" />
+          <input id="pc-toggle-4" v-model="settings.features.papers" type="checkbox" role="switch" :aria-label="t('settings.featurePapers')" :aria-checked="settings.features.papers" />
           <span class="switch-track" aria-hidden="true"></span>
         </span>
       </label>
-      <label class="toggle-row">
+<label for="pc-toggle-5" class="toggle-row">
         <span class="toggle-text">
-          <span class="row-title">{{ t('settings.featureTransfer') }}</span>
-          <span class="row-desc">{{ t('settings.featureTransferDesc') }}</span>
+          <span class="row-title">{{ t('settings.featureBooklists') }} <SettingsHelp :text="t('settings.featureBooklistsDesc')" :label="t('settings.featureBooklists')" /></span>
         </span>
         <span class="switch">
-          <input v-model="settings.features.transfer" type="checkbox" role="switch" :aria-label="t('settings.featureTransfer')" :aria-checked="settings.features.transfer" />
+          <input id="pc-toggle-5" v-model="settings.features.recommendedBooklists" type="checkbox" role="switch" :aria-label="t('settings.featureBooklists')" :aria-checked="settings.features.recommendedBooklists" />
+          <span class="switch-track" aria-hidden="true"></span>
+        </span>
+      </label>
+      <label for="pc-toggle-6" class="toggle-row">
+        <span class="toggle-text">
+          <span class="row-title">{{ t('settings.featureTransfer') }} <SettingsHelp :text="t('settings.featureTransferDesc')" :label="t('settings.featureTransfer')" /></span>
+        </span>
+        <span class="switch">
+          <input id="pc-toggle-6" v-model="settings.features.transfer" type="checkbox" role="switch" :aria-label="t('settings.featureTransfer')" :aria-checked="settings.features.transfer" />
           <span class="switch-track" aria-hidden="true"></span>
         </span>
       </label>
@@ -1412,8 +1418,7 @@ const APPEARANCE_OPTIONS = [
       <h2 id="settings-reading-heading" tabindex="-1">{{ t('settings.reading') }}</h2>
       <div class="row">
         <div class="row-text">
-          <div class="row-title">{{ t('settings.pdfRenderer') }}</div>
-          <div class="row-desc">{{ t('settings.pdfRendererDesc') }}</div>
+          <div class="row-title">{{ t('settings.pdfRenderer') }} <SettingsHelp :text="t('settings.pdfRendererDesc')" :label="t('settings.pdfRenderer')" /></div>
         </div>
         <div class="segmented" role="group" :aria-label="t('settings.pdfRenderer')">
           <button :aria-pressed="settings.pdf.renderer === 'mupdf'" :class="{ active: settings.pdf.renderer === 'mupdf' }" @click="settings.pdf.renderer = 'mupdf'">MuPDF</button>
@@ -1422,31 +1427,27 @@ const APPEARANCE_OPTIONS = [
       </div>
       <div class="row row-inline">
         <div class="row-text">
-          <div class="row-title">{{ t('settings.resetTypography') }}</div>
-          <div class="row-desc">{{ t('settings.resetTypographyDesc') }}</div>
+          <div class="row-title">{{ t('settings.resetTypography') }} <SettingsHelp :text="t('settings.resetTypographyDesc')" :label="t('settings.resetTypography')" /></div>
         </div>
         <button class="btn" @click="resetTypographyConfirmed">{{ t('settings.restoreDefault') }}</button>
       </div>
       <!-- 摸鱼模式 (桌面安装版): services/stealth.ts -->
       <div v-if="stealthAvailable" class="stealth-settings">
         <div class="stealth-head">
-          <div class="row-title">{{ t('stealth.title') }}</div>
-          <div class="row-desc">{{ t('stealth.desc') }}</div>
+          <div class="row-title">{{ t('stealth.title') }} <SettingsHelp :text="t('stealth.desc')" :label="t('stealth.title')" /></div>
         </div>
-        <label class="toggle-row">
+        <label for="pc-toggle-7" class="toggle-row">
           <span class="toggle-text">
-            <span class="row-title">{{ t('stealth.autoEnter') }}</span>
-            <span class="row-desc">{{ t('stealth.autoEnterDesc') }}</span>
+            <span class="row-title">{{ t('stealth.autoEnter') }} <SettingsHelp :text="t('stealth.autoEnterDesc')" :label="t('stealth.autoEnter')" /></span>
           </span>
           <span class="switch">
-            <input v-model="settings.stealth.autoEnter" type="checkbox" role="switch" :aria-checked="settings.stealth.autoEnter" />
+            <input id="pc-toggle-7" v-model="settings.stealth.autoEnter" type="checkbox" role="switch" :aria-checked="settings.stealth.autoEnter" />
             <span class="switch-track" aria-hidden="true"></span>
           </span>
         </label>
         <div class="row">
           <div class="row-text">
-            <div class="row-title">{{ t('stealth.bgOpacity') }}</div>
-            <div class="row-desc">{{ t('stealth.bgOpacityDesc') }}</div>
+            <div class="row-title">{{ t('stealth.bgOpacity') }} <SettingsHelp :text="t('stealth.bgOpacityDesc')" :label="t('stealth.bgOpacity')" /></div>
           </div>
           <div class="ss-range">
             <input v-model.number="settings.stealth.bgOpacity" type="range" :min="STEALTH_BG_MIN" max="1" step="0.05" :aria-label="t('stealth.bgOpacity')" />
@@ -1455,8 +1456,7 @@ const APPEARANCE_OPTIONS = [
         </div>
         <div class="row">
           <div class="row-text">
-            <div class="row-title">{{ t('stealth.textOpacity') }}</div>
-            <div class="row-desc">{{ t('stealth.textOpacityDesc') }}</div>
+            <div class="row-title">{{ t('stealth.textOpacity') }} <SettingsHelp :text="t('stealth.textOpacityDesc')" :label="t('stealth.textOpacity')" /></div>
           </div>
           <div class="ss-range">
             <input v-model.number="settings.stealth.textOpacity" type="range" :min="STEALTH_TEXT_MIN" max="1" step="0.05" :aria-label="t('stealth.textOpacity')" />
@@ -1465,22 +1465,19 @@ const APPEARANCE_OPTIONS = [
         </div>
         <div class="row">
           <div class="row-text">
-            <div class="row-title">{{ t('stealth.bgColor') }}</div>
-            <div class="row-desc">{{ t('stealth.bgColorDesc') }}</div>
+            <div class="row-title">{{ t('stealth.bgColor') }} <SettingsHelp :text="t('stealth.bgColorDesc')" :label="t('stealth.bgColor')" /></div>
           </div>
           <StealthColorPick v-model="settings.stealth.bgColor" :fallback="stealthThemeColors.bg" :label="t('stealth.bgColor')" />
         </div>
         <div class="row">
           <div class="row-text">
-            <div class="row-title">{{ t('stealth.textColor') }}</div>
-            <div class="row-desc">{{ t('stealth.textColorDesc') }}</div>
+            <div class="row-title">{{ t('stealth.textColor') }} <SettingsHelp :text="t('stealth.textColorDesc')" :label="t('stealth.textColor')" /></div>
           </div>
           <StealthColorPick v-model="settings.stealth.textColor" :fallback="stealthThemeColors.fg" :label="t('stealth.textColor')" />
         </div>
         <div class="row">
           <div class="row-text">
-            <div class="row-title">{{ t('stealth.font') }}</div>
-            <div class="row-desc">{{ t('stealth.fontDesc') }}</div>
+            <div class="row-title">{{ t('stealth.font') }} <SettingsHelp :text="t('stealth.fontDesc')" :label="t('stealth.font')" /></div>
           </div>
           <AppSelect v-model="settings.stealth.fontFamily" class="input ss-font" :aria-label="t('stealth.font')" @pointerenter="loadStealthFonts" @focusin="loadStealthFonts">
             <option value="">{{ t('stealth.fontFollow') }}</option>
@@ -1495,8 +1492,7 @@ const APPEARANCE_OPTIONS = [
         </div>
         <div class="row">
           <div class="row-text">
-            <div class="row-title">{{ t('stealth.bossKey') }}</div>
-            <div class="row-desc">{{ t('stealth.bossKeyDesc') }}</div>
+            <div class="row-title">{{ t('stealth.bossKey') }} <SettingsHelp :text="t('stealth.bossKeyDesc')" :label="t('stealth.bossKey')" /></div>
           </div>
           <div class="ss-key">
             <button
@@ -1509,13 +1505,12 @@ const APPEARANCE_OPTIONS = [
             <button v-if="settings.stealth.bossKey && !recording" type="button" class="btn" @click="settings.stealth.bossKey = ''">{{ t('stealth.bossKeyClear') }}</button>
           </div>
         </div>
-        <label class="toggle-row">
+        <label for="pc-toggle-8" class="toggle-row">
           <span class="toggle-text">
-            <span class="row-title">{{ t('stealth.disguise') }}</span>
-            <span class="row-desc">{{ t('stealth.disguiseDesc') }}</span>
+            <span class="row-title">{{ t('stealth.disguise') }} <SettingsHelp :text="t('stealth.disguiseDesc')" :label="t('stealth.disguise')" /></span>
           </span>
           <span class="switch">
-            <input v-model="settings.stealth.disguise" type="checkbox" role="switch" :aria-checked="settings.stealth.disguise" />
+            <input id="pc-toggle-8" v-model="settings.stealth.disguise" type="checkbox" role="switch" :aria-checked="settings.stealth.disguise" />
             <span class="switch-track" aria-hidden="true"></span>
           </span>
         </label>
@@ -1531,33 +1526,30 @@ const APPEARANCE_OPTIONS = [
             :aria-label="t('stealth.disguiseTitle')"
           />
         </div>
-        <label class="toggle-row">
+        <label for="pc-toggle-9" class="toggle-row">
           <span class="toggle-text">
-            <span class="row-title">{{ t('stealth.alwaysOnTop') }}</span>
-            <span class="row-desc">{{ t('stealth.alwaysOnTopDesc') }}</span>
+            <span class="row-title">{{ t('stealth.alwaysOnTop') }} <SettingsHelp :text="t('stealth.alwaysOnTopDesc')" :label="t('stealth.alwaysOnTop')" /></span>
           </span>
           <span class="switch">
-            <input v-model="settings.stealth.alwaysOnTop" type="checkbox" role="switch" :aria-checked="settings.stealth.alwaysOnTop" />
+            <input id="pc-toggle-9" v-model="settings.stealth.alwaysOnTop" type="checkbox" role="switch" :aria-checked="settings.stealth.alwaysOnTop" />
             <span class="switch-track" aria-hidden="true"></span>
           </span>
         </label>
-        <label class="toggle-row">
+        <label for="pc-toggle-10" class="toggle-row">
           <span class="toggle-text">
-            <span class="row-title">{{ t('stealth.skipTaskbar') }}</span>
-            <span class="row-desc">{{ t('stealth.skipTaskbarDesc') }}</span>
+            <span class="row-title">{{ t('stealth.skipTaskbar') }} <SettingsHelp :text="t('stealth.skipTaskbarDesc')" :label="t('stealth.skipTaskbar')" /></span>
           </span>
           <span class="switch">
-            <input v-model="settings.stealth.skipTaskbar" type="checkbox" role="switch" :aria-checked="settings.stealth.skipTaskbar" />
+            <input id="pc-toggle-10" v-model="settings.stealth.skipTaskbar" type="checkbox" role="switch" :aria-checked="settings.stealth.skipTaskbar" />
             <span class="switch-track" aria-hidden="true"></span>
           </span>
         </label>
-        <label class="toggle-row">
+        <label for="pc-toggle-11" class="toggle-row">
           <span class="toggle-text">
-            <span class="row-title">{{ t('stealth.hideFromCapture') }}</span>
-            <span class="row-desc">{{ t('stealth.hideFromCaptureDesc') }}</span>
+            <span class="row-title">{{ t('stealth.hideFromCapture') }} <SettingsHelp :text="t('stealth.hideFromCaptureDesc')" :label="t('stealth.hideFromCapture')" /></span>
           </span>
           <span class="switch">
-            <input v-model="settings.stealth.hideFromCapture" type="checkbox" role="switch" :aria-checked="settings.stealth.hideFromCapture" />
+            <input id="pc-toggle-11" v-model="settings.stealth.hideFromCapture" type="checkbox" role="switch" :aria-checked="settings.stealth.hideFromCapture" />
             <span class="switch-track" aria-hidden="true"></span>
           </span>
         </label>
@@ -1603,7 +1595,7 @@ const APPEARANCE_OPTIONS = [
     </section>
 
     <section
-      v-if="paperAgentRuntimeAvailable()"
+      v-if="settings.features.papers && paperAgentRuntimeAvailable()"
       v-show="showSection('agents')"
       id="settings-agents"
       class="card section agents-section"
@@ -1637,8 +1629,7 @@ const APPEARANCE_OPTIONS = [
         <div class="agents-body-inner">
           <div class="row row-inline agents-intro">
             <div class="row-text">
-              <div class="row-title">{{ t('settings.paperAgentsEngine') }}</div>
-              <div class="row-desc">{{ t('settings.paperAgentsDesc') }}</div>
+              <div class="row-title">{{ t('settings.paperAgentsEngine') }} <SettingsHelp :text="t('settings.paperAgentsDesc')" :label="t('settings.paperAgentsEngine')" /></div>
             </div>
             <button type="button" class="btn btn-sm" :disabled="checkingPaperAgents" @click="refreshPaperAgentStatuses">
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" :class="{ spinning: checkingPaperAgents }"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" /></svg>
@@ -1703,43 +1694,6 @@ const APPEARANCE_OPTIONS = [
           </p>
         </div>
       </div>
-    </section>
-
-    <!-- 数据 -->
-    <section v-show="showSection('data')" id="settings-data" class="card section" aria-labelledby="settings-data-heading">
-      <h2 id="settings-data-heading" tabindex="-1">{{ t('settings.data') }}</h2>
-      <div class="row">
-        <div class="row-text">
-          <div class="row-title">{{ t('settings.storageBackend') }}</div>
-          <div class="row-desc">{{ storageKind === 'filesystem' ? t('settings.storageDesktop') : t('settings.storageWeb') }}</div>
-        </div>
-      </div>
-      <div v-if="isTauri()" class="row">
-        <div class="row-text">
-          <div class="row-title">{{ t('settings.storageLocation') }}</div>
-          <div class="row-desc">
-            {{ t('settings.storageLocationDesc') }}<br />
-            {{ t('common.current') }}: <code>{{ settings.libraryRoot || t('settings.defaultAppData') }}</code>
-          </div>
-        </div>
-        <div class="row-actions">
-          <button class="btn" :disabled="!!migrating" @click="changeLibraryRoot">{{ t('settings.changeLocation') }}</button>
-          <button v-if="settings.libraryRoot" class="btn" :disabled="!!migrating" @click="resetLibraryRoot">{{ t('settings.restoreDefault') }}</button>
-        </div>
-      </div>
-      <div v-if="migrating" class="busy">{{ migrating }}</div>
-      <div class="row">
-        <div class="row-text">
-          <div class="row-title">{{ t('settings.backupRestore') }}</div>
-          <div class="row-desc">{{ t('settings.backupDesc') }}</div>
-        </div>
-        <div class="row-actions">
-          <button class="btn" :disabled="!!busy" @click="doExport">{{ t('settings.exportBackup') }}</button>
-          <button class="btn" :disabled="!!busy" @click="pickBackup">{{ t('settings.importBackup') }}</button>
-          <input ref="backupInput" type="file" accept=".okf.zip,.lightread,.zip" hidden @change="doImport" />
-        </div>
-      </div>
-      <div v-if="busy && busyScope === 'local'" class="busy">{{ busy }}</div>
     </section>
 
     <!-- 网络 -->
@@ -1908,8 +1862,6 @@ const APPEARANCE_OPTIONS = [
         </p>
         <p class="muted">{{ t('settings.upstream') }}: <a href="javascript:void 0" @click="download('https://github.com/yzfly/LightRead')">LightRead · 江树 / 云中江树</a></p>
         <p class="muted">{{ t('settings.manualOrigin') }}</p>
-        <label class="muted"><input v-model="settings.usageStats" type="checkbox" /> {{ t('settings.usageStatsLabel') }}</label>
-        <p class="muted">{{ t('settings.usageStatsNotice') }}</p>
         <p class="muted">{{ t('settings.privacySummary') }} <a href="javascript:void 0" @click="download(SITE_PRIVACY_URL)">{{ t('settings.privacy') }}</a>
         </p>
       </div>
@@ -1974,6 +1926,7 @@ const APPEARANCE_OPTIONS = [
         >{{ m === 0 ? t('stats.goalOff') : m }}</button>
       </div>
     </AppModal>
+    <MigrationDialog v-if="preparedMigration || migrationResult" :preview="preparedMigration?.preview" :result="migrationResult" @close="closeMigration" @confirm="confirmMigration" />
     <AppModal v-if="phoneSheet === 'backup'" :title="t('settings.backupRestore')" :description="t('settings.backupDesc')" @close="phoneSheet = ''">
       <div class="ps-list">
         <button type="button" class="ps-row" :disabled="!!busy" @click="sheetThen(doExport)">
@@ -2004,6 +1957,12 @@ const APPEARANCE_OPTIONS = [
 </template>
 
 <style scoped>
+.data-tabs{display:flex;gap:4px;margin:16px 0 20px;padding:4px;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);width:fit-content;max-width:100%}
+.data-tabs button{border:0;background:transparent;color:var(--text-3);padding:9px 16px;border-radius:calc(var(--radius) - 3px);cursor:pointer;font:inherit;font-size:14px;white-space:nowrap}
+.data-tabs button[aria-selected="true"]{background:var(--surface);color:var(--brand);box-shadow:0 1px 3px #00000012}
+.data-tabs button:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+@media(max-width:420px){.data-tabs{width:100%}.data-tabs button{flex:1;padding:9px 6px}}
+
 .stealth-settings {
   display: flex;
   flex-direction: column;
@@ -2077,55 +2036,75 @@ h1 {
   margin-bottom: 6px;
 }
 
-/* 分区导航: 在 .main 这个滚动容器里吸顶 */
-.settings-nav {
-  position: sticky;
-  top: 0;
-  z-index: 3;
-  display: flex;
-  gap: 6px;
-  /* 吸顶后在 Windows 自绘窗口按钮下方: 右侧让开 (--chrome-inset-right, styles/main.css)。
-     用外边距收窄而不是内边距: 滚动容器只在内边距外沿裁切, 窄窗口时标签会滚进按钮下面 (2026-11-08 Win10「关于」压住最小化);
-     让出的那段用同色阴影补上底色, 页面内容不会从按钮后面透出来 */
-  margin: 0 calc(var(--chrome-inset-right) - var(--page-x)) 10px calc(-1 * var(--page-x));
-  padding: 10px var(--page-x);
-  box-shadow: var(--chrome-inset-right) 0 0 var(--bg);
-  overflow-x: auto;
-  scrollbar-width: none;
-  background: var(--bg);
+/* Desktop categories share a row with the one visible content panel. */
+.settings--desktop {
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr);
+  gap: 20px 24px;
+  align-items: start;
+  width: 100%;
+  max-width: calc(1180px + 2 * var(--page-x));
 }
-.settings-nav::-webkit-scrollbar {
-  display: none;
+.settings--desktop > h1 {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding-right: var(--chrome-inset-right);
+}
+.settings-nav {
+  grid-column: 1;
+  grid-row: 2;
+  position: sticky;
+  top: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  min-width: 0;
+  max-height: calc(100vh - 104px);
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--card);
 }
 .nav-chip {
-  flex-shrink: 0;
-  height: 32px;
-  padding: 0 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  background: var(--card);
+  width: 100%;
+  min-height: 42px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
   color: var(--text-2);
   font-size: 13px;
   font-weight: 500;
-  white-space: nowrap;
+  text-align: left;
+  line-height: 1.5;
   cursor: pointer;
-  transition:
-    background var(--dur-fast) var(--ease),
-    color var(--dur-fast) var(--ease),
-    border-color var(--dur-fast) var(--ease);
+  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
 .nav-chip:hover {
   color: var(--text);
-  border-color: var(--border-strong);
+  background: var(--bg);
 }
 .nav-chip.active {
   background: var(--brand);
-  border-color: var(--brand);
   color: var(--on-brand);
 }
 .nav-chip:focus-visible {
   outline: none;
   box-shadow: var(--ring);
+}
+.settings--desktop > .section {
+  grid-column: 2;
+  grid-row: 2;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  scroll-margin-top: 20px;
+}
+@media (min-width: 721px) and (max-width: 1000px) {
+  .settings--desktop { grid-template-columns: 140px minmax(0, 1fr); gap: 16px; }
+  .settings--desktop > .section { padding-inline: 16px; }
+  .nav-chip { padding-inline: 10px; }
 }
 
 .section {
@@ -2385,7 +2364,7 @@ h2:focus {
   margin-top: 8px;
 }
 
-/* ================= 账号与同步 ================= */
+/* ================= 备份与同步 ================= */
 .sync-bar {
   background: var(--surface-2);
   border-radius: var(--radius-lg);
@@ -3717,4 +3696,31 @@ h2:focus {
     animation: none;
   }
 }
+
+/* Desktop settings use one compact navigation rail and consistent setting rows. */
+.settings--desktop{display:grid;grid-template-columns:176px minmax(0,1fr);max-width:1120px;gap:24px;align-items:start}
+.settings--desktop>h1{font-size:24px;font-weight:600;padding:0;margin:0 0 4px}
+.settings--desktop .settings-nav{padding:4px;background:transparent;border:0;border-radius:0;gap:2px}
+.settings--desktop .nav-chip{min-height:36px;padding:8px 12px;font-size:14px;border-radius:6px;font-weight:400}
+.settings--desktop .nav-chip.active{background:var(--surface-2);color:var(--brand);font-weight:600;box-shadow:inset 3px 0 var(--brand)}
+.settings--desktop>.section{padding:0 24px 24px;background:var(--card);border:1px solid var(--border);border-radius:10px;box-shadow:none}
+.settings--desktop h2{font-size:18px;font-weight:600;padding:24px 0 16px;margin:0;border-bottom:1px solid var(--border)}
+.settings--desktop .row,.settings--desktop .toggle-row{padding:18px 0;min-height:68px;gap:20px}
+.settings--desktop .row-title{display:flex;align-items:center;font-size:14px;font-weight:500;line-height:1.5}
+.settings--desktop .row-desc,.settings--desktop .section-desc{font-size:13px;line-height:1.6}
+.settings--desktop .row-actions{gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.settings--desktop .btn{width:auto;min-height:36px;border-radius:6px;padding:7px 12px;font-size:13px;font-weight:500}
+.settings--desktop .input{min-height:36px;border-radius:6px;font-size:13px}
+.settings--desktop .section-desc{margin:14px 0 0}.settings--desktop .data-tabs{margin:20px 0 4px;padding:0;border:0;border-bottom:1px solid var(--border);background:transparent;border-radius:0;width:100%;gap:20px}
+.settings--desktop .data-tabs button{padding:12px 0;border-radius:0;border-bottom:2px solid transparent;font-size:14px;color:var(--text-3)}
+.settings--desktop .data-tabs button[aria-selected="true"]{box-shadow:none;border-bottom-color:var(--brand);background:transparent;color:var(--brand)}
+.settings--desktop .sync-block{padding-top:20px}.settings--desktop .sync-bar{box-shadow:none;background:var(--surface);border:1px solid var(--border);border-radius:8px;margin-top:20px}
+.settings--desktop .dav-providers{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.settings--desktop .dav-provider{box-shadow:none;border-radius:6px;padding:12px}
+.settings--desktop .dav-form{margin-top:20px}.settings--desktop .dav-grid{gap:16px}
+.appearance-options{display:flex;gap:10px}.appearance-options button{display:grid;gap:8px;justify-items:center;min-width:96px;padding:8px;border:1px solid var(--border);border-radius:8px;background:transparent;color:var(--text-2);font-size:12px;cursor:pointer}
+.appearance-options button.active{border-color:var(--brand);color:var(--brand)}.appearance-preview{width:80px;height:44px;border:1px solid #c9cdd3;border-radius:4px;background:#f5f6f8;display:grid;grid-template-columns:16px 1fr;gap:4px;padding:5px}.appearance-preview span:first-child{grid-row:1/3;background:#d5d9df;border-radius:2px}.appearance-preview span:not(:first-child){background:white;border-radius:2px}.appearance-preview[data-theme=dark]{background:#20242b;border-color:#555d6a}.appearance-preview[data-theme=dark] span:first-child{background:#3e4654}.appearance-preview[data-theme=dark] span:not(:first-child){background:#667080}.appearance-preview[data-theme=system]{background:linear-gradient(90deg,#f5f6f8 50%,#20242b 50%)}
+.settings--desktop .legacy-backup{margin-top:20px;font-size:13px;color:var(--text-3)}.settings--desktop .legacy-backup summary{cursor:pointer;padding:12px 0}
+.settings--desktop :deep(.provider-config),.settings--desktop :deep(.ai-provider-config){box-shadow:none}
+@media(max-width:1100px){.settings--desktop{grid-template-columns:144px minmax(0,1fr);gap:16px}.settings--desktop>.section{padding:0 20px 20px}.settings--desktop .row{flex-wrap:wrap}.appearance-options button{min-width:80px}.appearance-preview{width:64px}}
+@media(max-width:720px){.settings--desktop{grid-template-columns:120px minmax(0,1fr);gap:12px}.settings--desktop .settings-nav{grid-column:1;grid-row:2;position:sticky;top:12px;display:flex;max-height:calc(100dvh - 90px)}.settings--desktop>.section{grid-column:2;grid-row:2;padding:0 14px 16px}.settings--desktop .nav-chip{font-size:13px;padding:8px}.settings--desktop .row,.settings--desktop .toggle-row{gap:12px}.settings--desktop .row-actions{justify-content:flex-start}.appearance-options{flex-wrap:wrap}.settings--desktop .data-tabs{gap:12px;flex-wrap:wrap}.settings--desktop .data-tabs button{flex:none}.settings--desktop .dav-providers{grid-template-columns:1fr}}
 </style>

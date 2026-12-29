@@ -27,6 +27,11 @@ jobs:
       - name: Release process and project boundaries
         run: |
           npm run test:release-process
+          npm run test:windows-upgrade
+          npm run test:independent-identity
+          npm run test:migration
+          npm run test:cloud-backup
+          npm run test:page-curl
           npm run test:updater
           npm run test:notes-export
           npm run test:booklists

@@ -66,7 +66,7 @@ try {
     el.dispatchEvent(new Event('change', { bubbles: true }))
   })
   await page.waitForFunction(id => {
-    const state = JSON.parse(localStorage.getItem(`lightread-pdf-reflow-loc:${id}`) ?? 'null')
+    const state = JSON.parse(localStorage.getItem(`bookisland-pdf-reflow-loc:${id}`) ?? 'null')
     return state?.page > 1
   }, bookId)
   await reveal()

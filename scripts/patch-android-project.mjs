@@ -6,14 +6,14 @@
 //  1. 清单声明 REQUEST_INSTALL_PACKAGES, 否则无法拉起系统安装器、也无法申请「安装未知应用」;
 //  2. FileProvider `${applicationId}.fileprovider` 能共享 cacheDir 下的文件。Tauri 模板自带该
 //     provider 与 cache-path "."; 缺 cache-path 时补一条只覆盖 updates/ 的路径, 缺 provider 直接报错。
-// 划词「用其他应用翻译」(MainActivity.kt 的 LightReadShare.processText) 需要:
+// 划词「用其他应用翻译」(MainActivity.kt 的 BookIslandShare.processText) 需要:
 //  3. <queries> 声明 PROCESS_TEXT, 否则 Android 11+ 的软件包可见性规则下查不到已安装的翻译应用。
 // 后台听书 (MainActivity.kt 末尾的 ListenService) 需要:
 //  4. 前台服务 / 媒体播放类型 / 唤醒锁 / 通知权限, 以及 <service> 声明 (foregroundServiceType="mediaPlayback");
 //     缺了任何一项, 熄屏或切到后台几分钟后系统会冻结应用, 听书中断 (红米 / 小米最明显)。
-// 用轻阅打开 / 分享到轻阅 (MainActivity.kt 的 receiveOpenIntent, 2026-11-23 读者反馈「只能添加后才能打开」):
+// 用书屿打开 / 分享到书屿 (MainActivity.kt 的 receiveOpenIntent, 2026-11-23 读者反馈「只能添加后才能打开」):
 //  5. Tauri 按 fileAssociations 生成的过滤器只认各格式的标准 MIME; 文件管理器 / 聊天软件对 azw3 等常报
-//     application/octet-stream 或 Kindle 的其他 MIME, 轻阅就不出现在「打开方式」里。这里补一组。
+//     application/octet-stream 或 Kindle 的其他 MIME, 书屿就不出现在「打开方式」里。这里补一组。
 // 脚本是幂等的。
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'

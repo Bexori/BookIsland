@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { relativizeFontSizes, relativizeHtmlFontSizes, relativizeBookResource } from '../src/services/bookFontSize.ts'
+import { relativizeFontSizes, relativizeHtmlFontSizes, relativizeBookResource, transformBookStylesheet } from '../src/services/bookFontSize.ts'
 
 test('absolute font-size in book CSS becomes rem relative to 16px (issue #22)', () => {
   assert.equal(relativizeFontSizes('body{font-size:16px}'), 'body{font-size:1rem}')
@@ -40,4 +40,14 @@ test('resource hook dispatches by media type', () => {
 test('style attribute with nested quotes', () => {
   assert.equal(relativizeHtmlFontSizes(`<p style="font-family:'Song'; font-size:12pt">x</p>`), `<p style="font-family:'Song'; font-size:1rem">x</p>`)
   assert.equal(relativizeHtmlFontSizes(`<p style='font-size:24px'>x</p>`), `<p style='font-size:1.5rem'>x</p>`)
+})
+
+test('CSS resource transformation handles both text and Blob data from cyclic EPUB references', async () => {
+ const css='p{font-size:32px; width:50vw; height:25vh; -epub-writing-mode:vertical-rl; page-break-after:always; break-before:avoid-page}'
+ const expected='p{font-size:2rem; width:600px; height:200px; writing-mode:vertical-rl; -webkit-column-break-after:always; break-before: avoid-column}'
+ assert.equal(await transformBookStylesheet(css,1200,800),expected)
+ assert.equal(await transformBookStylesheet(new Blob([css],{type:'text/css'}),1200,800),expected)
+ const unknown=new Uint8Array([1,2,3])
+ assert.equal(await transformBookStylesheet(unknown,1200,800),unknown)
+ assert.equal(await transformBookStylesheet(null,1200,800),null)
 })

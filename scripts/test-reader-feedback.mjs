@@ -59,7 +59,7 @@ test('App 文件选择框带上电子书 MIME 与 octet-stream, azw / azw3 不�
   assert.match(view, /type="file" multiple :accept="ACCEPT_APP"/, 'App 藏书页的选文件框必须用 ACCEPT_APP')
 })
 
-// 2026-11-23 Android: 不能用轻阅直接打开书籍文件, 只能先添加再打开
+// 2026-11-23 Android: 不能用书屿直接打开书籍文件, 只能先添加再打开
 const TEMPLATE_MANIFEST = `<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
@@ -105,11 +105,11 @@ test('Android: 系统交来的 content:// 文件拷进收件箱后由网页导�
   assert.match(kt, /override fun onNewIntent\(intent: Intent\)[\s\S]*?receiveOpenIntent\(intent\)/, '应用已在运行时也要接住新文件')
   assert.match(kt, /override fun onCreate[\s\S]*?receiveOpenIntent\(intent\)/, '冷启动时要接住文件')
   assert.match(kt, /File\(cacheDir, "open-inbox"\)/)
-  assert.match(kt, /addJavascriptInterface\(OpenBridge\(\), "LightReadOpen"\)/)
+  assert.match(kt, /addJavascriptInterface\(OpenBridge\(\), "BookIslandOpen"\)/)
   for (const action of ['ACTION_VIEW', 'ACTION_SEND', 'ACTION_SEND_MULTIPLE']) assert.ok(kt.includes(`Intent.${action} ->`), action)
   const web = read('src/services/externalOpen.ts')
-  assert.match(web, /window\.LightReadOpen\?\.take\(\)/)
-  assert.match(web, /window\.__lightreadOpenFiles = /)
+  assert.match(web, /window\.BookIslandOpen\?\.take\(\)/)
+  assert.match(web, /window\.__bookislandOpenFiles = /)
   // read_open_file 只放行 cache/open-inbox/ 的直接子文件, 规则由 cargo test android_open_inbox 覆盖
   const rs = read('src-tauri/src/lib.rs')
   assert.match(rs, /fn android_open_inbox_only_accepts_direct_children_without_parent_dirs/)
@@ -166,15 +166,15 @@ test('Windows 媒体键: 系统媒体会话在原生层, 暂停后仍在', () =>
 })
 
 // 同上 (issue #25) Android: 安卓 WebView 没有 navigator.mediaSession, 耳机线控键从来不起作用。
-// 由听书前台服务的 MediaSession 收媒体键, 经 window.__lightreadMediaKey 交给阅读页
+// 由听书前台服务的 MediaSession 收媒体键, 经 window.__bookislandMediaKey 交给阅读页
 test('Android 耳机线控: 原生媒体会话把播放 / 暂停 / 上下段交给独立会话', async () => {
   const { setListenMediaKeyHandler } = await import('../src/mobile/services/listenKeepAlive.ts')
   const got = []
   setListenMediaKeyHandler(key => got.push(key))
-  for (const key of ['pause', 'play', 'next', 'prev', 'stop']) globalThis.__lightreadMediaKey(key)
+  for (const key of ['pause', 'play', 'next', 'prev', 'stop']) globalThis.__bookislandMediaKey(key)
   assert.deepEqual(got, ['pause', 'play', 'next', 'prev', 'stop'])
   setListenMediaKeyHandler(null)
-  assert.equal(globalThis.__lightreadMediaKey, undefined, '离开阅读页后不再接媒体键')
+  assert.equal(globalThis.__bookislandMediaKey, undefined, '离开阅读页后不再接媒体键')
 
   const kt = read('src-tauri/android/MainActivity.kt')
   const service = kt.slice(kt.indexOf('class ListenService'))
@@ -186,34 +186,34 @@ test('Android 耳机线控: 原生媒体会话把播放 / 暂停 / 上下段交�
   assert.match(service, /ACTION_PLAY_PAUSE/)
   assert.match(service, /fun refresh\(\)[\s\S]*?updateSession\(\)/, '每次状态变化都要更新媒体会话')
   assert.match(kt, /ListenService\.onMediaKey = mediaKeyHandler/)
-  assert.match(kt, /evaluateJavascript\("window\.__lightreadMediaKey\?\.\('\$key'\)"/)
+  assert.match(kt, /evaluateJavascript\("window\.__bookislandMediaKey\?\.\('\$key'\)"/)
 
   const { listenMediaBridge } = await import('../src/services/listenMediaBridge.ts')
   const oldMedia = Object.getOwnPropertyDescriptor(navigator, 'mediaSession')
   const handlers = new Map(), delivered = [], reported = []
   Object.defineProperty(navigator, 'mediaSession', { configurable: true, value: { setActionHandler(action, fn) { handlers.set(action, fn) } } })
-  globalThis.LightReadListen = { setState(...args) { reported.push(args) } }
+  globalThis.BookIslandListen = { setState(...args) { reported.push(args) } }
   const bridge = listenMediaBridge(action => delivered.push(action))
   try {
-    for (const key of ['play', 'pause', 'next', 'prev', 'stop']) globalThis.__lightreadMediaKey(key)
+    for (const key of ['play', 'pause', 'next', 'prev', 'stop']) globalThis.__bookislandMediaKey(key)
     assert.deepEqual(delivered, ['play', 'pause', 'nexttrack', 'previoustrack', 'stop'])
     handlers.get('pause')()
     assert.equal(delivered.at(-1), 'pause')
     bridge.update({ state: 'paused', title: '章节', artist: '', album: '书名', chapter: '章节' })
     assert.deepEqual(reported.at(-1), ['paused', '书名', '章节'])
-    const stale = globalThis.__lightreadMediaKey
+    const stale = globalThis.__bookislandMediaKey
     bridge.close()
     const count = delivered.length
     stale('play')
     assert.equal(delivered.length, count, '释放后的迟到按键不得控制新会话')
-    assert.equal(globalThis.__lightreadMediaKey, undefined)
+    assert.equal(globalThis.__bookislandMediaKey, undefined)
     assert.equal(handlers.get('play'), null)
     assert.deepEqual(reported.at(-1), ['stopped', '', ''])
   } finally {
     bridge.close()
     if (oldMedia) Object.defineProperty(navigator, 'mediaSession', oldMedia)
     else delete navigator.mediaSession
-    delete globalThis.LightReadListen
+    delete globalThis.BookIslandListen
   }
 })
 

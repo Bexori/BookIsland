@@ -17,9 +17,11 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
-const BUCKET = 'lightread-assets'
+const BUCKET = 'bookisland-assets'
 const PREFIX = 'community/v1/'
-const BASE = 'https://lightread-assets.jiangshu.ai/' + PREFIX
+const ASSET_BASE = process.env.BOOKISLAND_ASSET_URL || ''
+if (!ASSET_BASE || new URL(ASSET_BASE).hostname.endsWith('jiangshu.ai')) throw new Error('Configure your own BOOKISLAND_ASSET_URL before publishing.')
+const BASE = ASSET_BASE.replace(/\/+$/, '') + '/' + PREFIX
 
 const args = process.argv.slice(2)
 const flag = name => {
@@ -29,8 +31,8 @@ const flag = name => {
 const imageArg = args.find((a, i) => !a.startsWith('--') && !['--expires', '--name', '--wechat'].includes(args[i - 1]))
 const image = imageArg && resolve(imageArg)
 const expires = flag('--expires')
-const name = flag('--name') ?? 'LightRead 读者群'
-const wechat = flag('--wechat') ?? '1796060717'
+const name = flag('--name') ?? '书屿读者群'
+const wechat = flag('--wechat') ?? ''
 if (!/^[A-Za-z0-9_-]{5,30}$/.test(wechat)) {
   console.error('--wechat 只能是 5–30 位字母、数字、_ 或 -')
   process.exit(1)
@@ -60,7 +62,7 @@ const manifest = {
   wechatGroup: { name, image: BASE + imageKey.slice(PREFIX.length), expiresAt, sha256: hash },
   wechatContact: { id: wechat },
 }
-const dir = mkdtempSync(join(tmpdir(), 'lightread-community-'))
+const dir = mkdtempSync(join(tmpdir(), 'bookisland-community-'))
 const manifestPath = join(dir, 'community.json')
 writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n')
 console.log(JSON.stringify(manifest, null, 2))

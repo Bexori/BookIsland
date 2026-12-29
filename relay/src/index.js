@@ -62,7 +62,7 @@ const CHAT_PER_IP_PER_MIN = 10
 const DJ_PER_DEVICE_PER_MIN = 20
 const DJ_PER_IP_PER_MIN = 60
 const TR_PER_ACCOUNT_PER_MIN = 20
-const ACCOUNT_API = 'https://sync.jiangshu.ai'
+const ACCOUNT_API = 'https://bookisland-account.internal'
 
 const CORS = {
   'access-control-allow-origin': '*',
@@ -302,7 +302,7 @@ async function handleDianjing(request, env, ctx) {
 function accountFetch(env, token) {
   const init = { headers: { authorization: `Bearer ${token}` } }
   if (env.ACCOUNT?.fetch) return env.ACCOUNT.fetch(new Request(`${ACCOUNT_API}/v1/me`, init))
-  return fetch(`${ACCOUNT_API}/v1/me`, init)
+  throw new Error('BookIsland account service binding is not configured')
 }
 
 async function handleTranslate(request, env, ctx) {

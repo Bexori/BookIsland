@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Inherited automation is not enabled for BookIsland.
+echo 'Legacy automation disabled; use the BookIsland manual workflow.' >&2
+exit 2
 set -euo pipefail
 src=$(cd "$(dirname "$0")" && pwd)
 worker="$HOME/.local/share/lightread-issue-iteration"

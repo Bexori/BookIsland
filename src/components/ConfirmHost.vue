@@ -4,12 +4,13 @@ import { useRoute } from 'vue-router'
 import AppModal from './AppModal.vue'
 import { confirmation, settleConfirmation } from '../services/confirm'
 import { t } from '../i18n'
+withDefaults(defineProps<{desktop?:boolean}>(),{desktop:false})
 const route = useRoute()
 watch(() => route.fullPath, () => settleConfirmation(false))
 onBeforeUnmount(() => settleConfirmation(false))
 </script>
 <template>
-  <AppModal v-if="confirmation" :title="confirmation.title || t('common.confirm')" initial-focus=".confirm-cancel" @close="settleConfirmation(false)">
+  <AppModal :desktop="desktop" size="small" v-if="confirmation" :title="confirmation.title || t('common.confirm')" initial-focus=".confirm-cancel" @close="settleConfirmation(false)">
     <p class="confirm-message">{{ confirmation.message }}</p>
     <template #footer>
       <div class="confirm-actions">

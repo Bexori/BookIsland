@@ -1,3 +1,5 @@
+mod wifi_transfer_core;
+mod wifi_transfer;
 mod agent;
 mod app_update;
 mod background_process;
@@ -101,8 +103,8 @@ fn read_open_file(
   path: String,
 ) -> Result<tauri::ipc::Response, String> {
   let file = Path::new(&path);
-  // Android「用轻阅打开」: 系统给的是 content:// 地址 (tao 交来的 Opened 事件里转不成文件路径),
-  // MainActivity.kt 先把内容拷进 cache/open-inbox/, 网页经 LightReadOpen.take() 拿到路径再来读。
+  // Android「用书屿打开」: 系统给的是 content:// 地址 (tao 交来的 Opened 事件里转不成文件路径),
+  // MainActivity.kt 先把内容拷进 cache/open-inbox/, 网页经 BookIslandOpen.take() 拿到路径再来读。
   // 扩展名由导入流程判断 (认不出的纯文本也能收), 这里只认收件箱位置。
   let android_inbox = is_android_inbox_copy(file);
   if !android_inbox && !state.0.lock().unwrap().allowed.contains(&path) {
@@ -112,7 +114,7 @@ fn read_open_file(
     return Err("无效或不支持的文件".into());
   }
   let bytes = std::fs::read(file).map_err(|error| format!("读取文件失败: {error}"))?;
-  // iOS「用轻阅打开」交来的是系统拷进 Documents/Inbox 的副本, Android 是自己拷进 open-inbox 的副本:
+  // iOS「用书屿打开」交来的是系统拷进 Documents/Inbox 的副本, Android 是自己拷进 open-inbox 的副本:
   // 读完即删, 否则每打开一次多占一份空间
   if is_ios_inbox_copy(file) || android_inbox {
     state.0.lock().unwrap().allowed.remove(&path);
@@ -192,9 +194,9 @@ mod tests {
   #[test]
   fn android_open_inbox_only_accepts_direct_children_without_parent_dirs() {
     use super::is_android_inbox_path;
-    assert!(is_android_inbox_path(Path::new("/data/user/0/com.yzfly.lightread.debug/cache/open-inbox/1-book.azw3")));
-    assert!(is_android_inbox_path(Path::new("/data/user/0/com.yzfly.lightread.debug/cache/open-inbox/笔记")));
-    assert!(!is_android_inbox_path(Path::new("/data/user/0/com.yzfly.lightread.debug/cache/book.epub")));
+    assert!(is_android_inbox_path(Path::new("/data/user/0/com.bexori.bookisland.debug/cache/open-inbox/1-book.azw3")));
+    assert!(is_android_inbox_path(Path::new("/data/user/0/com.bexori.bookisland.debug/cache/open-inbox/笔记")));
+    assert!(!is_android_inbox_path(Path::new("/data/user/0/com.bexori.bookisland.debug/cache/book.epub")));
     assert!(!is_android_inbox_path(Path::new("/data/user/0/x/cache/open-inbox/sub/book.epub")));
     assert!(!is_android_inbox_path(Path::new("/data/user/0/x/cache/open-inbox/../../files/library.db")));
     assert!(!is_android_inbox_path(Path::new("/sdcard/open-inbox/book.epub")));
@@ -207,7 +209,7 @@ pub fn run() {
   // Windows/Linux 会把关联文件作为新进程参数传入；把它转交给已经运行的主实例。
   #[cfg(desktop)]
   let builder = tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
-    // 再次启动轻阅: 把窗口找回来 (包括被摸鱼模式老板键藏起的窗口), 再处理要打开的文件
+    // 再次启动书屿: 把窗口找回来 (包括被摸鱼模式老板键藏起的窗口), 再处理要打开的文件
     stealth::reveal(app);
     queue_open_files(app, supported_paths(args));
   }))
@@ -218,11 +220,13 @@ pub fn run() {
 
   let app = builder
     .manage(OpenFilesState::default())
+    .manage(wifi_transfer::WifiTransferState::default())
     .manage(agent::ContextState::default())
     .manage(agent::AgentSupervisor::default())
     .manage(babeldoc::BabeldocState::default())
     .manage(stealth::StealthState::default())
     .invoke_handler(tauri::generate_handler![
+      wifi_transfer::wifi_transfer_start, wifi_transfer::wifi_transfer_poll, wifi_transfer::wifi_transfer_claim, wifi_transfer::wifi_transfer_finish, wifi_transfer::wifi_transfer_stop, wifi_transfer::wifi_transfer_cleanup,
       diagnostics::diagnostics_append,
       ios_shell::ios_shell,
       diagnostics::diagnostics_read_logs,
@@ -273,6 +277,7 @@ pub fn run() {
       backup_zip::backup_verify,
       backup_zip::backup_extract,
       backup_zip::backup_read_entry,
+      backup_zip::backup_entry_fingerprint,
       app_update::update_download,
       app_update::update_finish,
       calibre::calibre_list_books,
@@ -343,6 +348,7 @@ pub fn run() {
   app.run(|app_handle, event| {
     if matches!(&event, tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit) {
       app_handle.state::<agent::AgentSupervisor>().stop_all();
+      if let Some(server)=app_handle.state::<wifi_transfer::WifiTransferState>().0.lock().unwrap().as_ref(){server.stop();}
     }
     // 正常退出时正在朗读不算闪退
     if let tauri::RunEvent::ExitRequested { code, .. } = &event {

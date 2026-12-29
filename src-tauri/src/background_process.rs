@@ -21,7 +21,7 @@ mod tests {
 
   #[test]
   fn background_child_preserves_output_without_a_console() {
-    const CHILD_MARKER: &str = "LIGHTREAD_BACKGROUND_PROCESS_TEST_CHILD";
+    const CHILD_MARKER: &str = "BOOKISLAND_BACKGROUND_PROCESS_TEST_CHILD";
     if std::env::var_os(CHILD_MARKER).is_some() {
       #[cfg(windows)]
       {

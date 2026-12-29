@@ -206,7 +206,7 @@ try {
     const settings = document.querySelector('#app').__vue_app__.config.globalProperties.$pinia._s.get('settings')
     settings.corsProxy = 'https://catalog-proxy.test/?url={url}'
   })
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem('lightread-settings') || '{}').corsProxy === 'https://catalog-proxy.test/?url={url}')
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('bookisland-settings') || '{}').corsProxy === 'https://catalog-proxy.test/?url={url}')
   await page.reload()
   await search.fill('public')
   await page.getByRole('button', { name: '搜索', exact: true }).click()

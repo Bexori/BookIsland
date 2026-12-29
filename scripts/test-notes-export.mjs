@@ -54,7 +54,7 @@ test('plain text follows the WeRead copy layout', () => {
 
 test('json keeps structure, positions and optional bookmarks', () => {
   const doc = JSON.parse(buildNotesExport(book, items, { format: 'json', chapters: true, notes: true, time: false, now: NOW }))
-  assert.equal(doc.format, 'lightread-notes')
+  assert.equal(doc.format, 'bookisland-notes')
   assert.equal(doc.version, 1)
   assert.deepEqual(doc.book, { title: '理想国', author: '柏拉图', format: 'epub' })
   assert.equal(doc.notes.length, 3)

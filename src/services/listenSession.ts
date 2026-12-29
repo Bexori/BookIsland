@@ -50,3 +50,9 @@ export function stopListenSessionForBook(bookId: string) {
   if (pending?.bookId === bookId) { const request = pending; pending = null; request.cancel() }
   if (listenSession.bookId === bookId) listenSession.controls?.stop()
 }
+
+/** Cancel both pending starts and active playback before an explicit data restore. */
+export function stopAllListenSessions() {
+  if (pending) { const request=pending; pending=null; request.cancel() }
+  listenSession.controls?.stop()
+}

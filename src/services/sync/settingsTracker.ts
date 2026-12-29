@@ -1,6 +1,6 @@
 /**
  * 记录每项可同步设置的最后修改时间 (设置同步的 LWW 依据, 见 settingsSync.ts).
- * 元数据存在 localStorage `lightread-settings-sync` (与设置本身分开, 清掉只会让本机设置在下次同步时
+ * 元数据存在 localStorage `bookisland-settings-sync` (与设置本身分开, 清掉只会让本机设置在下次同步时
  * 输给其它设备改过的值). 由 stores/settings.ts 的 persistOnChange() 启动; 同步时 sync/index.ts 取端口.
  */
 import { watch } from 'vue'
@@ -9,7 +9,7 @@ import {
   createSettingsSyncPort, initSettingsMeta, readSyncedSettings, recordSettingsChanges, type SettingsSyncMeta,
 } from './settingsSync.ts'
 
-const META_KEY = 'lightread-settings-sync'
+const META_KEY = 'bookisland-settings-sync'
 
 let meta: SettingsSyncMeta | null = null
 let getState: (() => unknown) | null = null

@@ -1,9 +1,9 @@
 /**
  * 同步的本机状态: 设备 id、上次同步的基线、书籍内容 hash 缓存.
- * 存在独立的 IndexedDB `lightread-sync` 里 (网页与 Tauri webview 都可用), 与书库分开,
+ * 存在独立的 IndexedDB `bookisland-sync` 里 (网页与 Tauri webview 都可用), 与书库分开,
  * 清掉它只会让下次同步按首次同步处理 (只并集, 不删除).
  *
- * 基线是「本机上次同步后所知的全部状态」, 在各远端 (轻阅账号、WebDAV) 之间共用, 不按远端分开:
+ * 基线是「本机上次同步后所知的全部状态」, 在各远端 (书屿账号、WebDAV) 之间共用, 不按远端分开:
  * 两个远端是同一套 CRDT 文档, 本机写给每个远端的都是自己所知的全部记录.
  * 若按远端各存一份, 从 A 远端落地到本地的改动在同步 B 远端时会被当成本机新改动重新打 stamp
  * (旧值可能盖过别处更新的改动), 阅读时长也会被记到本机名下重复计算.
@@ -91,7 +91,7 @@ export function createDexieSyncStore(): SyncStore {
   let dbPromise: Promise<Db> | null = null
   const db = () => {
     dbPromise ??= import('dexie').then(({ default: DexieCtor }) => {
-      const d = new DexieCtor('lightread-sync') as Db
+      const d = new DexieCtor('bookisland-sync') as Db
       d.version(1).stores({ kv: 'key', hashes: 'id' })
       return d
     })

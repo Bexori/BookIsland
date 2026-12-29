@@ -2,7 +2,7 @@
  * 模拟器验收用的遥控通道 (docs/testing/ios-simulator.md)。iOS 模拟器没有可编程的触摸输入,
  * 用这条通道按元素点击、读页面状态、导入样书; 截图由 `xcrun simctl io` 完成。
  *
- * 只在构建时设了 LIGHTREAD_E2E_DRIVER=<地址> 才会被打进包 (vite define `__E2E_DRIVER__`),
+ * 只在构建时设了 BOOKISLAND_E2E_DRIVER=<地址> 才会被打进包 (vite define `__E2E_DRIVER__`),
  * 正式构建里这个常量是空串, 整个模块不进产物。通道能执行任意脚本, 绝不能出现在发布包里:
  * scripts/check-release.mjs 发版时拒绝带这个环境变量。
  */

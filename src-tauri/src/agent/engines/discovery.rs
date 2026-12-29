@@ -205,7 +205,7 @@ mod tests {
   fn rejects_a_manual_path_that_reports_the_wrong_engine() {
     use std::os::unix::fs::PermissionsExt;
     let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
-    let path = std::env::temp_dir().join(format!("lightread-fake-engine-{nonce}"));
+    let path = std::env::temp_dir().join(format!("bookisland-fake-engine-{nonce}"));
     std::fs::write(&path, "#!/bin/sh\necho 'not-codex 1.0'\n").unwrap();
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
     let status = discover_engine(EngineKind::Codex, Some(path.to_string_lossy().into_owned()));
@@ -218,7 +218,7 @@ mod tests {
   fn probes_a_node_cli_from_its_version_manager_runtime() {
     use std::os::unix::fs::PermissionsExt;
     let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
-    let root = std::env::temp_dir().join(format!("lightread-node-engine-{nonce}"));
+    let root = std::env::temp_dir().join(format!("bookisland-node-engine-{nonce}"));
     let version_root = root.join(".nvm/versions/node/v24.16.0");
     let runtime = version_root.join("bin/node");
     let executable = version_root.join("lib/node_modules/@openai/codex/bin/codex.js");

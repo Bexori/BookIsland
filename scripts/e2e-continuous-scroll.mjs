@@ -5,7 +5,7 @@
  *   npm run build && npx vite preview --port 4173 --strictPort &
  *   npm run e2e:continuous-scroll
  *
- * 生成一本多章 EPUB (含极短章、长章、一个非线性章), 竖屏 960×1378 打开 (轻阅竖屏走滚动),
+ * 生成一本多章 EPUB (含极短章、长章、一个非线性章), 竖屏 960×1378 打开 (书屿竖屏走滚动),
  * 给 foliate 渲染器加 `continuous` 属性, 用 CDP Input.dispatchTouchEvent 逐帧拖动 + 惯性滚动,
  * 逐帧记录各章 iframe 的位置, 检查:
  *  - 向下连续跨 ≥4 个章界, 没有 >2px 的回跳; relocate 的章序号单调前进
@@ -91,7 +91,7 @@ const plan = [
   { name: 'Ninth', paras: 22 },
   { name: 'Tenth', paras: 30 },
 ]
-const epub = makeEpub(plan, { id: 'lightread-continuous-scroll', title })
+const epub = makeEpub(plan, { id: 'bookisland-continuous-scroll', title })
 const LONG = 2
 const NON_LINEAR = 3
 const LAST = plan.length - 1
@@ -195,7 +195,7 @@ function maxBackward(samples, dir) {
 const deviceTitle = 'Continuous Scroll Device Fixture'
 const devicePlan = Array.from({ length: 24 }, (_, i) => ({
   name: `Part ${i}`, paras: [120, 8, 30, 160, 1, 45, 25, 140, 12, 60, 3, 150][i % 12] }))
-const deviceEpub = makeEpub(devicePlan, { id: 'lightread-continuous-device', title: deviceTitle })
+const deviceEpub = makeEpub(devicePlan, { id: 'bookisland-continuous-device', title: deviceTitle })
 
 function instrumentDevice() {
   const view = document.querySelector('foliate-view')
@@ -380,7 +380,7 @@ async function runDevice(browser) {
 const streamTitle = 'Continuous Scroll Stream Fixture'
 const streamPlan = Array.from({ length: 34 }, (_, i) => ({
   name: `Stream ${i}`, paras: [40, 3, 25, 80, 1, 30, 15, 60, 8, 35, 20][i % 11] }))
-const streamEpub = makeEpub(streamPlan, { id: 'lightread-continuous-stream', title: streamTitle })
+const streamEpub = makeEpub(streamPlan, { id: 'bookisland-continuous-stream', title: streamTitle })
 
 function instrumentStream() {
   const view = document.querySelector('foliate-view')
@@ -865,9 +865,9 @@ if (runs('basic')) {
     // vertical swipe as a page turn and calls renderer.next() in the middle of the fling.
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.evaluate(() => {
-      const saved = JSON.parse(localStorage.getItem('lightread-settings') ?? '{}')
+      const saved = JSON.parse(localStorage.getItem('bookisland-settings') ?? '{}')
       saved.reader = { ...saved.reader, flow: 'scrolled' }
-      localStorage.setItem('lightread-settings', JSON.stringify(saved))
+      localStorage.setItem('bookisland-settings', JSON.stringify(saved))
     })
     await page.reload({ waitUntil: 'networkidle' })
     await page.waitForFunction(() => document.querySelector('foliate-view')?.renderer?.getContents?.().length > 0,

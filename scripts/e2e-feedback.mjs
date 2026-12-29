@@ -1,7 +1,7 @@
 // 应用内反馈 (2026-11-18 用户要求): 设置首页「反馈问题或建议」→ 选类型 → 写内容 → 联系方式 → 默认附诊断日志 → 提交。
 // 后端用 page.route 替身, 检查请求体; 再测失败时保留草稿、取消勾选不带日志、关于页入口。
 //   E2E_BASE=http://localhost:<端口> node scripts/e2e-feedback.mjs            (桌面界面, vite dev)
-//   E2E_MOBILE=1 E2E_BASE=http://localhost:<端口> node scripts/e2e-feedback.mjs (LIGHTREAD_UI=mobile 的 vite dev)
+//   E2E_MOBILE=1 E2E_BASE=http://localhost:<端口> node scripts/e2e-feedback.mjs (BOOKISLAND_UI=mobile 的 vite dev)
 import assert from 'node:assert/strict'
 import { chromium, devices } from 'playwright'
 
@@ -14,11 +14,11 @@ const ctx = await browser.newContext({
   serviceWorkers: 'block',
 })
 await ctx.addInitScript(() => {
-  localStorage.setItem('lightread-language', 'zh')
-  if (!localStorage.getItem('lightread-settings')) localStorage.setItem('lightread-settings', JSON.stringify({ version: 14, language: 'zh' }))
+  localStorage.setItem('bookisland-language', 'zh')
+  if (!localStorage.getItem('bookisland-settings')) localStorage.setItem('bookisland-settings', JSON.stringify({ version: 14, language: 'zh' }))
   // 假装已登录: 联系方式默认填账号邮箱, 请求带 token
-  localStorage.setItem('lightread-account', JSON.stringify({ token: 'tok_e2e_feedback_0123456789', account: { id: 'u1', email: 'reader@example.com', createdAt: 1 } }))
-  localStorage.setItem('lightread-sync-api', 'https://sync.e2e.test')
+  localStorage.setItem('bookisland-account', JSON.stringify({ token: 'tok_e2e_feedback_0123456789', account: { id: 'u1', email: 'reader@example.com', createdAt: 1 } }))
+  localStorage.setItem('bookisland-sync-api', 'https://sync.e2e.test')
 })
 const p = await ctx.newPage()
 p.setDefaultTimeout(15000)

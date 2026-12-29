@@ -153,7 +153,7 @@ export class DianjingEngine {
     this.cache = cache
     this.#metaVerdict = fictionFromMeta({ ...host.book(), title: host.book().title })
     try {
-      const saved = localStorage.getItem(`lightread-dj-genre:${host.bookId}`)
+      const saved = localStorage.getItem(`bookisland-dj-genre:${host.bookId}`)
       if (saved === 'fiction' || saved === 'nonfiction') this.#modelVerdict = saved === 'fiction'
     } catch { /* 存储不可用 */ }
     this.#decideFiction()
@@ -598,7 +598,7 @@ export class DianjingEngine {
 
   #setModelVerdict(v: boolean) {
     this.#modelVerdict = v
-    try { localStorage.setItem(`lightread-dj-genre:${this.host.bookId}`, v ? 'fiction' : 'nonfiction') } catch { /* 存储不可用 */ }
+    try { localStorage.setItem(`bookisland-dj-genre:${this.host.bookId}`, v ? 'fiction' : 'nonfiction') } catch { /* 存储不可用 */ }
     this.#decideFiction()
   }
 

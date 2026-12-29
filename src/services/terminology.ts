@@ -113,7 +113,7 @@ export class Terminology {
     const haystack = asciiLower(text)
     const candidates = new Map<string, TermSpan>()
     for (const pack of this.data.packs) {
-      if (!pack.domains.some(d => active.has(d)) && !(includeCore && pack.source === 'lightread-editorial')) continue
+      if (!pack.domains.some(d => active.has(d)) && !(includeCore && pack.source === 'bookisland-editorial')) continue
       const index = this.#index(pack)
       for (let start = 0; start < haystack.length; start++) {
         if (/[a-z0-9]/.test(haystack[start]!) && wordChar(haystack[start - 1])) continue

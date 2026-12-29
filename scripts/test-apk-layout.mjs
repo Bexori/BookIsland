@@ -37,7 +37,7 @@ function apk(files) {
  const end = Buffer.alloc(22); end.writeUInt32LE(0x06054b50); end.writeUInt16LE(files.length,8); end.writeUInt16LE(files.length,10); end.writeUInt32LE(directory.length,12); end.writeUInt32LE(offset,16)
  return Buffer.concat([...locals,directory,end])
 }
-const so = 'lib/arm64-v8a/liblightread_lib.so'
+const so = 'lib/arm64-v8a/libbookisland_lib.so'
 test('accepts native libraries without DWARF',()=>{
  const bytes = apk([{ name:'classes.dex', data:Buffer.alloc(8) },{ name:so, data:elf(['.text','.rodata','.symtab']) }])
  assert.deepEqual(verifyNativeLibraries(bytes).map(lib=>lib.name),[so])

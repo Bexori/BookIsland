@@ -97,6 +97,8 @@ export function getReaderCSS(prefs: ReaderPrefs, appDark: boolean, style?: Reade
     /* Project Gutenberg 版权页的作者列表写了 all: initial, 字色回到默认黑色, 不继承主题 */
     #pg-header :not(a), #pg-footer :not(a) { color: inherit !important; }
     ${lineHeightCSS(prefs.lineHeight)}
+    ${prefs.fontWeight && [400,500,600,700].includes(prefs.fontWeight) ? `body, body p, body div, body li, body blockquote, body section, body article { font-weight: ${prefs.fontWeight} !important; }` : ''}
+    ${Number.isFinite(prefs.paragraphSpacing) && prefs.paragraphSpacing! >= 0 ? `body p { margin-block-start: 0 !important; margin-block-end: ${Math.min(2, prefs.paragraphSpacing!)}em !important; }` : ''}
     p, li, blockquote, dd {
       ${prefs.justify ? 'text-align: justify;' : ''}
       -webkit-hyphens: auto;

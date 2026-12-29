@@ -99,5 +99,5 @@ export function feedbackUrl(env: DiagnosticsEnv, repo = 'https://github.com/Bexo
 
 export function bundleName(version: string, now = new Date()): string {
   const stamp = now.toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-')
-  return `lightread-diagnostics-${version}-${stamp}.zip`
+  return `bookisland-diagnostics-${version}-${stamp}.zip`
 }

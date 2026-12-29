@@ -26,10 +26,10 @@ const opt = (name, fallback) => {
   const i = args.indexOf(name)
   return i >= 0 && args[i + 1] ? args[i + 1] : fallback
 }
-const CACHE = opt('--cache', join(tmpdir(), 'lightread-philosophy-index-cache'))
+const CACHE = opt('--cache', join(tmpdir(), 'bookisland-philosophy-index-cache'))
 const OUT = opt('--out', join(root, 'src/data/philosophy-index.json'))
 const DELAY = Number(opt('--delay', '1200'))
-const USER_AGENT = 'LightReadIndexBot/1.0 (+https://github.com/yzfly/LightRead; offline catalog index, polite)'
+const USER_AGENT = 'BookIslandIndexBot/1.0 (+https://github.com/Bexori/BookIsland; offline catalog index, polite)'
 mkdirSync(CACHE, { recursive: true })
 
 // ---------------------------------------------------------------- 抓取 (带缓存与限速)

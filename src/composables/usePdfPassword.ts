@@ -8,7 +8,7 @@ import { getStorage } from '../storage'
 import { pdfCoverBlob } from '../services/importer'
 import { useLibrary } from '../stores/library'
 
-const storageKey = (bookId: string) => `lightread.pdfPassword.${bookId}`
+const storageKey = (bookId: string) => `bookisland.pdfPassword.${bookId}`
 
 function savedPassword(bookId: string): string {
   try {

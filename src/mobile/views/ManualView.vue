@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import AppSelect from '../../components/AppSelect.vue'
 /**
- * 应用内《轻阅使用手册》: 打包 docs/manual/*.md (离线可看), 用 marked 渲染。
+ * 应用内《书屿使用手册》: 打包 docs/manual/*.md (离线可看), 用 marked 渲染。
  * 文档之间的相对链接 (02-阅读模式.md#xxx) 在页内切换; 仓库里其他文档链到 GitHub; 外链用系统浏览器打开。
  */
 import { computed, nextTick, onMounted, ref, watch } from 'vue'

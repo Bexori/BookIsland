@@ -1,4 +1,4 @@
-// 轻阅账号同步: accountRemote × 假账号服务器; 账号 + WebDAV 两个远端共用基线的多设备场景; account.ts 的登录状态.
+// 书屿账号同步: accountRemote × 假账号服务器; 账号 + WebDAV 两个远端共用基线的多设备场景; account.ts 的登录状态.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { runSync, sha256Hex } from '../src/services/sync/engine.ts'
@@ -355,7 +355,7 @@ test('account.ts: 登录 / 错误文案 / 401 清除登录 / 注销 / 退出', a
   const srv = createFakeAccountServer('https://sync.test')
   const realFetch = globalThis.fetch
   globalThis.fetch = (url, init) => srv.fetch(url, init)
-  mem.set('lightread-sync-api', 'https://sync.test/')
+  mem.set('bookisland-sync-api', 'https://sync.test/')
   try {
     const acc = await import('../src/services/account.ts')
     const { t } = await import('../src/i18n/index.ts')
@@ -378,7 +378,7 @@ test('account.ts: 登录 / 错误文案 / 401 清除登录 / 注销 / 退出', a
     assert.equal(info.email, 'me@x.com')
     assert.equal(acc.isLoggedIn(), true)
     assert.equal(acc.accountState.account.id, info.id)
-    const saved = JSON.parse(mem.get('lightread-account'))
+    const saved = JSON.parse(mem.get('bookisland-account'))
     assert.equal(saved.token, acc.accountState.token)
     assert.ok(srv.sessions.get(saved.token).deviceName, '带上设备名')
 
@@ -387,7 +387,7 @@ test('account.ts: 登录 / 错误文案 / 401 清除登录 / 注销 / 退出', a
     srv.sessions.delete(token1)
     await assert.rejects(acc.deleteAccount(), { message: t('account.err.unauthorized') })
     assert.equal(acc.isLoggedIn(), false)
-    assert.equal(mem.has('lightread-account'), false)
+    assert.equal(mem.has('bookisland-account'), false)
     acc.clearLocalLogin('stale') // 旧 token 不影响
 
     // 注销: 云端账号与文档都删除

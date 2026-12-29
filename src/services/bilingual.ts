@@ -110,7 +110,7 @@ function removeAll(doc: Document) {
 
 // ---- 缓存 (IndexedDB, 一本书一条记录) ----
 
-const DB_NAME = 'lightread-bilingual'
+const DB_NAME = 'bookisland-bilingual'
 const STORE = 'books'
 let dbPromise: Promise<IDBDatabase | null> | null = null
 function openDb(): Promise<IDBDatabase | null> {

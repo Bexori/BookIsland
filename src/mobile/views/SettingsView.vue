@@ -4,8 +4,12 @@ import { openExternal } from '../../services/externalLinks'
 import { isIosApp } from '../../services/iosShell'
 import { askConfirm } from '../../services/confirm.ts'
 import AppSelect from '../../components/AppSelect.vue'
+import { acquireBackupActivity, backupActivity } from '../../services/backupActivity.ts'
+import DriveConnectionsDialog from '../../components/settings/DriveConnectionsDialog.vue'
+import CloudBackupCard from '../../components/settings/CloudBackupCard.vue'
+import MigrationDialog from '../../components/MigrationDialog.vue'
 import AppModal from '../../components/AppModal.vue'
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { MQ, useMediaQuery } from '../../composables/useMediaQuery.ts'
 import { getStorage, isTauri } from '../../storage/index.ts'
@@ -14,15 +18,17 @@ import { useSettings } from '../../stores/settings.ts'
 import { useLibrary } from '../../stores/library.ts'
 import {
   exportBackup,
-  importBackup,
+  prepareBackup,
+  backupExportSummary,
+  type PreparedBackup,
+  type MigrationOptions,
+  type MigrationResult,
   LIBRARY_ARCHIVE_EXTENSION,
 } from '../../services/backup.ts'
-import { backupToWebdav, restoreFromWebdav, testWebdav, verifyWebdav, WebdavConnectError, type WebdavDraft } from '../../services/webdav.ts'
+import { prepareWebdavRestore, testWebdav, verifyWebdav, WebdavConnectError, type WebdavDraft } from '../../services/webdav.ts'
 import { detectProvider, displayHost, providerOf, WEBDAV_PROVIDERS, type WebdavProviderId } from '../../services/webdavProviders.ts'
 import { requestAutoSync, syncConfigured, syncNow, syncState, waitForSync } from '../../services/sync/index.ts'
 import type { SyncResult } from '../../services/sync/types.ts'
-import { accountState, isLoggedIn } from '../../services/account.ts'
-import AccountCard from '../../components/settings/AccountCard.vue'
 import AboutLinks from '../../components/settings/AboutLinks.vue'
 import FeedbackDialog from '../../components/FeedbackDialog.vue'
 import { fetchRemote } from '../../services/net.ts'
@@ -50,15 +56,37 @@ import {
 /** 设置首页「反馈问题或建议」 */
 const feedbackOpen = ref(false)
 const settings = useSettings()
+const connectionsOpen = ref(false)
 const isAndroid = /Android/i.test(navigator.userAgent)
 const isIos = isIosApp()
 const library = useLibrary()
 
 const storageKind = ref('')
-const busy = ref('')
-/** busy 提示显示在哪张卡片: WebDAV 操作在「账号与同步」, 本地导入导出在「数据」 */
+const localBusy = ref('')
+const busy = computed({get:()=>localBusy.value || (backupActivity.kind ? t('cloudBackup.operationBusy') : ''),set:(value:string)=>{localBusy.value=value}})
+/** busy 提示显示在哪张卡片: WebDAV 操作在「备份与同步」, 本地导入导出在「数据」 */
 const busyScope = ref<'dav' | 'local'>('local')
 const backupInput = ref<HTMLInputElement>()
+const preparedMigration = shallowRef<PreparedBackup>()
+const migrationResult = shallowRef<MigrationResult>()
+let releaseMigration:(()=>void)|undefined
+let migrationDisposed=false
+function closeMigration() { preparedMigration.value=undefined;migrationResult.value=undefined;releaseMigration?.();releaseMigration=undefined }
+onBeforeUnmount(()=>{migrationDisposed=true;if(preparedMigration.value)closeMigration()})
+async function previewMigration(prepare:(progress:(msg:string)=>void)=>Promise<PreparedBackup>) {
+  const release=acquireBackupActivity('local');if(!release)return
+  busyScope.value='local';busy.value=t('settings.readingBackup')
+  try {await waitForSync();const prepared=await prepare(msg=>{busy.value=msg});if(migrationDisposed){release();return}preparedMigration.value=prepared;releaseMigration=release}
+  catch(e){release();toast(failText('settings.restoreFailed',e),'error',6000)}
+  finally{busy.value=''}
+}
+async function confirmMigration(options:MigrationOptions) {
+  const prepared=preparedMigration.value;if(!prepared)return
+  preparedMigration.value=undefined;busyScope.value='local';busy.value=t('settings.readingBackup')
+  try {await waitForSync();migrationResult.value=await prepared.restore(options,msg=>{busy.value=msg});await library.refresh()}
+  catch(e){toast(failText('settings.restoreFailed',e),'error',6000)}
+  finally{busy.value='';releaseMigration?.();releaseMigration=undefined}
+}
 
 // ---- WebDAV 网盘 ----
 // 未连接: 选服务商 → 填账号与 (应用) 密码 → 「连接」一次完成校验、保存、开自动同步与首次同步.
@@ -131,7 +159,8 @@ watch(() => [davDraft.address, davDraft.user, davDraft.pass], () => {
   if (!davStage.value) { davError.value = ''; davErrorKind.value = '' }
 })
 
-function startDavEdit() {
+async function startDavEdit() {
+  if ((settings.webdavSyncAuto || settings.cloudBackup.enabled && settings.cloudBackup.useSync) && !await askConfirm(t('drive.editWarning'))) return
   resetDavDraft()
   davEditing.value = true
   davPicked.value = true
@@ -177,27 +206,17 @@ async function connectWebdav() {
     }
     return
   }
+  await waitForSync()
+  settings.webdavSyncAuto = false
   settings.webdavProvider = davDraft.provider
   settings.webdavUrl = url
   settings.webdavUser = davDraft.user.trim()
   settings.webdavPass = davDraft.pass
-  // 连网盘就是为了同步: 打开自动同步, 立刻同步一次
-  settings.webdavSyncAuto = true
-  davStage.value = 'sync'
-  const name = t(`webdav.provider.${davDraft.provider}`)
-  try {
-    const r = await syncNow()
-    // 有实际下载 / 待补文件时才附上同步明细, 否则一句「已连接」即可
-    const detail = r.downloadedBooks > 0 || r.pendingBooks > 0 ? ' · ' + syncResultText(r) : ''
-    toast(t('webdav.connectedToast', { name }) + detail, 'success', detail ? 6000 : 4000)
-  } catch (e: any) {
-    // 已通过校验并保存; 首次同步的错误留在同步状态行
-    toast(errorText(e, t('sync.failed')), 'error', 6000)
-  } finally {
-    davStage.value = ''
-    davEditing.value = false
-    davPicked.value = false
-  }
+  settings.webdavSyncAuto = false
+  davStage.value = ''
+  davEditing.value = false
+  davPicked.value = false
+  toast(t('webdav.connectedToast', { name: t('webdav.provider.'+davDraft.provider) }), 'success')
 }
 
 const showDavDisconnect = ref(false)
@@ -243,32 +262,20 @@ async function davTest() {
   }
 }
 
-async function davBackup() {
-  busyScope.value = 'dav'
-  busy.value = t('webdav.preparingBackup')
-  davInfo.value = null
-  try {
-    await backupToWebdav(msg => (busy.value = msg))
-    toast(t('webdav.backedUp'), 'success')
-  } catch (e: any) {
-    toast(errorText(e, t('webdav.backupFailed')), 'error', 6000)
-  } finally {
-    busy.value = ''
-  }
-}
-
 async function davRestore() {
-  if (!(await askConfirm(t('webdav.restoreConfirm')))) return
+  const release=acquireBackupActivity('local');if(!release)return
   busyScope.value = 'dav'
   busy.value = t('webdav.connectingCloud')
   davInfo.value = null
   try {
-    const result = await restoreFromWebdav(msg => (busy.value = msg))
-    await library.refresh()
-    toast(t('webdav.restoreDone', { books: result.books, annotations: result.annotations }), 'success', 5000)
+    await waitForSync()
+    const prepared = await prepareWebdavRestore(msg => (busy.value = msg))
+    if(migrationDisposed){release();return}
+    preparedMigration.value=prepared;releaseMigration=release
   } catch (e: any) {
     toast(errorText(e, t('settings.restoreFailed')), 'error', 6000)
   } finally {
+    if(!preparedMigration.value)release()
     busy.value = ''
   }
 }
@@ -283,20 +290,9 @@ const DAV_PROVIDER_ICONS: Record<WebdavProviderId, string> = {
   other: 'M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1',
 }
 
-// ---- 轻阅账号 (登录流程见 components/settings/AccountCard.vue) ----
-const loggedIn = computed(() => {
-  void accountState.token
-  try {
-    return isLoggedIn()
-  } catch {
-    return !!accountState.token
-  }
-})
-
 // ---- 多端同步 ----
-// accountState.token / settings.webdavUrl 是响应式的, 放进 computed 后登录状态或地址变化会重新判断
+// WebDAV 配置变化时更新同步状态
 const syncReady = computed(() => {
-  void accountState.token
   void settings.webdavUrl
   try {
     return syncConfigured()
@@ -306,7 +302,6 @@ const syncReady = computed(() => {
 })
 const syncTargetNames = computed(() => {
   const names: string[] = []
-  if (loggedIn.value) names.push(t('account.title'))
   if (davConnected.value) names.push(t(`webdav.provider.${davProviderId.value}`))
   return names.join(t('sync.targetSep'))
 })
@@ -391,7 +386,7 @@ const navSections = computed(() => [
   { id: 'features', label: t('settings.features') },
   { id: 'reading', label: t('settings.navReading') },
   { id: 'ai', label: t('settings.aiTitle') },
-  ...(paperAgentRuntimeAvailable() ? [{ id: 'agents', label: t('settings.paperAgentsTitle') }] : []),
+  ...(settings.features.papers && paperAgentRuntimeAvailable() ? [{ id: 'agents', label: t('settings.paperAgentsTitle') }] : []),
   { id: 'data', label: t('settings.data') },
   { id: 'network', label: t('settings.network') },
   { id: 'about', label: t('settings.about') },
@@ -477,7 +472,6 @@ const phoneSheet = ref<'' | 'appearance' | 'language' | 'goal' | 'pdf' | 'pdfOpe
 const appearanceLabel = computed(() => t(APPEARANCE_OPTIONS.find(o => o.value === settings.appearance)?.labelKey ?? 'settings.appearanceSystem'))
 const GOAL_PRESETS = [0, 10, 15, 20, 30, 45, 60, 90, 120]
 const goalOptions = computed(() => [...new Set([...GOAL_PRESETS, settings.dailyGoalMinutes])].sort((a, b) => a - b))
-const accountEmail = computed(() => accountState.account?.email ?? '')
 const aiProviderLabel = computed(() => t(`aiProvider.${aiPreset.value.id}`))
 const proxyDisplay = computed(() => settings.httpProxy.replace(/(\/\/[^/@:]+:)[^/@]*(@)/, '$1••••$2'))
 const proxyValue = computed(() => (isTauri() ? settings.httpProxy : settings.corsProxy) ? t('settings.proxyOn') : t('settings.proxyOff'))
@@ -612,7 +606,7 @@ const paperAgentStatuses = ref<Record<PaperAgentEngine, PaperAgentEngineStatus |
 const checkingPaperAgents = ref(false)
 
 /** 论文 Agent 分区默认收起 (多数人用默认引擎即可); 展开状态记在本机, 读写失败就当收起 */
-const AGENTS_OPEN_KEY = 'lightread-settings-agents-open'
+const AGENTS_OPEN_KEY = 'bookisland-settings-agents-open'
 function readAgentsOpen(): boolean {
   try {
     return localStorage.getItem(AGENTS_OPEN_KEY) === '1'
@@ -743,7 +737,7 @@ const installing = ref('')
 const installedPath = ref('')
 /** 安卓应用: 安装包存在应用缓存里, 不展示路径, 只给「安装」按钮 */
 const isAndroidApp = isTauri() && isAndroid
-/** 安卓: 等用户允许轻阅安装应用 (从设置页回来时重新判断) */
+/** 安卓: 等用户允许书屿安装应用 (从设置页回来时重新判断) */
 const needsInstallPermission = ref(false)
 const refreshInstallPermission = () => {
   if (needsInstallPermission.value && document.visibilityState !== 'hidden') {
@@ -763,7 +757,7 @@ async function downloadOption(d: DownloadOption) {
   installedPath.value = ''
   needsInstallPermission.value = false
   try {
-    const fileName = decodeURIComponent(d.url.split('/').pop() ?? 'LightRead-installer')
+    const fileName = decodeURIComponent(d.url.split('/').pop() ?? 'BookIsland-installer')
     installedPath.value = await downloadInstaller(d.url, fileName, p => {
       installing.value = p.fraction != null
         ? t('update.downloadingPct', { pct: (p.fraction * 100).toFixed(0), received: p.receivedMB, total: p.totalMB })
@@ -816,7 +810,7 @@ async function changeLibraryRoot() {
     }
     settings.libraryRoot = picked
     // 设置持久化有 300ms 防抖, 直接落盘后重载
-    localStorage.setItem('lightread-settings', JSON.stringify(settings.$state))
+    localStorage.setItem('bookisland-settings', JSON.stringify(settings.$state))
     toast(t('settings.locationSwitched'), 'success')
     setTimeout(() => location.reload(), 800)
   } catch (e: any) {
@@ -828,15 +822,19 @@ async function changeLibraryRoot() {
 async function resetLibraryRoot() {
   if (!(await askConfirm(t('settings.resetLocationConfirm')))) return
   settings.libraryRoot = ''
-  localStorage.setItem('lightread-settings', JSON.stringify(settings.$state))
+  localStorage.setItem('bookisland-settings', JSON.stringify(settings.$state))
   setTimeout(() => location.reload(), 300)
 }
 
 async function doExport() {
+  const release=acquireBackupActivity('local');if(!release)return
   busyScope.value = 'local'
   busy.value = t('settings.preparingExport')
   try {
-    const fileName = `lightread-library-${new Date().toISOString().slice(0, 10)}${LIBRARY_ARCHIVE_EXTENSION}`
+    await waitForSync()
+    const summary=await backupExportSummary()
+    if(summary.omitted && !await askConfirm(t('migration.exportOmittedConfirm',{n:summary.omitted})))return
+    const fileName = `bookisland-library-${new Date().toISOString().slice(0, 10)}${LIBRARY_ARCHIVE_EXTENSION}`
     let destination: string | null = null
     if (isTauri()) {
       const { save } = await import('@tauri-apps/plugin-dialog')
@@ -860,30 +858,18 @@ async function doExport() {
       a.click()
       setTimeout(() => URL.revokeObjectURL(a.href), 1000)
     }
-    toast(t('settings.backupExported'), 'success')
+    toast(t('migration.exportDone',{books:summary.books,omitted:summary.omitted}), 'success',6000)
   } catch (e: any) {
     toast(failText('settings.exportFailed', e), 'error', 5000)
   } finally {
+    release()
     busy.value = ''
   }
 }
 
 async function doImport(e: Event) {
-  const input = e.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = ''
-  if (!file) return
-  busyScope.value = 'local'
-  busy.value = t('settings.readingBackup')
-  try {
-    const result = await importBackup(file, msg => (busy.value = msg))
-    await library.refresh()
-    toast(t('settings.importDone', { books: result.books, annotations: result.annotations, sources: result.sources }), 'success', 5000)
-  } catch (e: any) {
-    toast(failText('settings.restoreFailed', e), 'error', 5000)
-  } finally {
-    busy.value = ''
-  }
+  const input=e.target as HTMLInputElement,file=input.files?.[0];input.value=''
+  if(file) await previewMigration(progress=>prepareBackup(file,progress))
 }
 
 const APPEARANCE_OPTIONS = [
@@ -921,20 +907,19 @@ const APPEARANCE_OPTIONS = [
       <span class="pl-navtitle">{{ phonePageTitle }}</span>
     </nav>
 
-    <!-- 手机设置首页: 账号卡 + 分组列表 -->
+    <!-- 手机设置首页: 备份与同步入口 + 分组列表 -->
     <div v-else class="phone-settings">
       <h1>{{ t('settings.title') }}</h1>
 
       <button type="button" class="pl-account" @click="openPhonePage('sync')">
         <span class="pl-avatar" aria-hidden="true">
-          <template v-if="loggedIn && accountEmail">{{ accountEmail.charAt(0).toUpperCase() }}</template>
-          <svg v-else viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4.5 20a7.5 7.5 0 0 1 15 0"/></svg>
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8.5a4.75 4.75 0 0 1-.25 9.5H7z"/><path d="m9.5 13.5 2 2 3.5-4"/></svg>
         </span>
         <span class="pl-text">
-          <span class="pl-account-title">{{ loggedIn ? accountEmail : syncReady ? syncTargetNames : t('settings.phoneLogin') }}</span>
+          <span class="pl-account-title">{{ t('settings.syncSection') }}</span>
           <span class="pl-account-sub" :class="{ error: syncStatus.error }">
             <span v-if="syncReady && !syncStatus.error" class="pl-dot" aria-hidden="true" />
-            {{ syncReady ? syncStatus.text : t('settings.phoneLoginDesc') }}
+            {{ syncReady ? syncStatus.text : t('settings.backupSyncEntryDesc') }}
           </span>
         </span>
         <span
@@ -996,7 +981,7 @@ const APPEARANCE_OPTIONS = [
           <span class="pl-text"><span class="pl-title">{{ t('settings.aiTitle') }}</span></span>
           <span class="pl-value">{{ aiProviderLabel }}</span><svg class="pl-chev" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m9 6 6 6-6 6"/></svg>
         </button>
-        <button v-if="paperAgentRuntimeAvailable()" type="button" class="pl-row" @click="openPhonePage('agents')">
+        <button v-if="settings.features.papers && paperAgentRuntimeAvailable()" type="button" class="pl-row" @click="openPhonePage('agents')">
           <span class="pl-ico tone-gray" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H4zM8 20h8M12 16v4M8 9l2 2-2 2M13 13h3"/></svg></span>
           <span class="pl-text"><span class="pl-title">{{ t('settings.paperAgentsTitle') }}</span></span>
           <span class="pl-value">{{ agentsSummary.label }}</span><svg class="pl-chev" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m9 6 6 6-6 6"/></svg>
@@ -1006,6 +991,14 @@ const APPEARANCE_OPTIONS = [
       <div class="pl-label">{{ t('settings.features') }}</div>
       <div class="pl-group">
         <label class="pl-row">
+          <span class="pl-ico tone-warning" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg></span>
+          <span class="pl-text"><span class="pl-title">{{ t('settings.featurePapers') }}</span><span class="pl-desc">{{ t('settings.featurePapersDesc') }}</span></span>
+          <span class="switch">
+            <input v-model="settings.features.papers" type="checkbox" role="switch" :aria-checked="settings.features.papers" />
+            <span class="switch-track" aria-hidden="true"></span>
+          </span>
+        </label>
+<label class="pl-row">
           <span class="pl-ico tone-warning" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg></span>
           <span class="pl-text"><span class="pl-title">{{ t('settings.featureBooklists') }}</span><span class="pl-desc">{{ t('settings.featureBooklistsDesc') }}</span></span>
           <span class="switch">
@@ -1029,7 +1022,7 @@ const APPEARANCE_OPTIONS = [
 
       <div class="pl-label">{{ t('settings.data') }}</div>
       <div class="pl-group">
-        <button type="button" class="pl-row" @click="phoneSheet = 'backup'">
+        <button type="button" class="pl-row" @click="openPhonePage('data')">
           <span class="pl-ico tone-brand" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5zM3 7.5l9 4.5 9-4.5M12 12v9"/></svg></span>
           <span class="pl-text"><span class="pl-title">{{ t('settings.backupRestore') }}</span><span class="pl-desc">{{ t('settings.backupDesc') }}</span></span><svg class="pl-chev" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m9 6 6 6-6 6"/></svg>
         </button>
@@ -1066,11 +1059,14 @@ const APPEARANCE_OPTIONS = [
       <FeedbackDialog v-if="feedbackOpen" @close="feedbackOpen = false" />
     </div>
 
-    <!-- 账号与同步 -->
-    <section v-show="showSection('sync')" id="settings-sync" class="card section sync-section" :class="{ 'account-first': loggedIn }" aria-labelledby="settings-sync-heading">
+    <!-- 备份与同步 -->
+    <section v-show="showSection('sync')" id="settings-sync" class="card section sync-section" aria-labelledby="settings-sync-heading">
       <h2 id="settings-sync-heading" tabindex="-1">{{ t('settings.syncSection') }}</h2>
+      <p class="muted">{{ t('settings.backupSyncEntryDesc') }}</p>
+      <router-link class="btn" :to="{ path: '/settings', query: { section: 'data', page: 'data' } }">{{ t('settings.backupTools') }}</router-link>
 
-      <!-- 同步状态: 账号与 WebDAV 共用, 有同步目标时显示 -->
+
+      <!-- 已连接 WebDAV 时显示同步状态 -->
       <div v-if="syncReady" class="sync-bar">
         <div class="sync-bar-main">
           <span class="sync-bar-icon" :class="{ error: syncStatus.error }" aria-hidden="true">
@@ -1132,11 +1128,9 @@ const APPEARANCE_OPTIONS = [
         </router-link>
       </div>
 
-      <!-- 轻阅账号 -->
-      <div class="sync-block account-block">
-        <AccountCard />
-      </div>
 
+      <button class="btn" type="button" :disabled="!!busy||syncState.running" @click="connectionsOpen=true">{{ t('drive.manage') }}</button>
+      <DriveConnectionsDialog v-if="connectionsOpen" :select-on-save="false" @close="connectionsOpen=false" />
       <!-- WebDAV 网盘 -->
       <div class="sync-block webdav-block">
         <template v-if="!davShowForm">
@@ -1186,10 +1180,7 @@ const APPEARANCE_OPTIONS = [
             <div class="more-body">
               <div class="action-row">
                 <button class="btn btn-sm" :disabled="!!busy || syncState.running" @click="davTest">{{ t('settings.testConnection') }}</button>
-                <button class="btn btn-sm" :disabled="!!busy || syncState.running" @click="davBackup">{{ t('webdav.backup') }}</button>
-                <button class="btn btn-sm" :disabled="!!busy || syncState.running" @click="davRestore">{{ t('webdav.restore') }}</button>
               </div>
-              <div class="row-desc">{{ t('webdav.backupDesc') }}</div>
               <div v-if="busy && busyScope === 'dav'" class="busy" role="status">{{ busy }}</div>
               <div v-else-if="davInfo" class="dav-info" :class="{ error: davInfo.error }" role="status">{{ davInfo.text }}</div>
             </div>
@@ -1332,6 +1323,16 @@ const APPEARANCE_OPTIONS = [
       <p class="section-desc">{{ t('settings.featuresDesc') }}</p>
       <label class="toggle-row">
         <span class="toggle-text">
+          <span class="row-title">{{ t('settings.featurePapers') }}</span>
+          <span class="row-desc">{{ t('settings.featurePapersDesc') }}</span>
+        </span>
+        <span class="switch">
+          <input v-model="settings.features.papers" type="checkbox" role="switch" :aria-checked="settings.features.papers" />
+          <span class="switch-track" aria-hidden="true"></span>
+        </span>
+      </label>
+<label class="toggle-row">
+        <span class="toggle-text">
           <span class="row-title">{{ t('settings.featureBooklists') }}</span>
           <span class="row-desc">{{ t('settings.featureBooklistsDesc') }}</span>
         </span>
@@ -1422,7 +1423,7 @@ const APPEARANCE_OPTIONS = [
     </section>
 
     <section
-      v-if="paperAgentRuntimeAvailable()"
+      v-if="settings.features.papers && paperAgentRuntimeAvailable()"
       v-show="showSection('agents')"
       id="settings-agents"
       class="card section agents-section"
@@ -1547,18 +1548,10 @@ const APPEARANCE_OPTIONS = [
         </div>
       </div>
       <div v-if="migrating" class="busy">{{ migrating }}</div>
-      <div class="row">
-        <div class="row-text">
-          <div class="row-title">{{ t('settings.backupRestore') }}</div>
-          <div class="row-desc">{{ t('settings.backupDesc') }}</div>
-        </div>
-        <div class="row-actions">
-          <button class="btn" :disabled="!!busy" @click="doExport">{{ t('settings.exportBackup') }}</button>
-          <button class="btn" :disabled="!!busy" @click="backupInput?.click()">{{ t('settings.importBackup') }}</button>
-          <input ref="backupInput" type="file" accept=".okf.zip,.lightread,.zip" hidden @change="doImport" />
-        </div>
-      </div>
+      <input ref="backupInput" type="file" accept=".okf.zip,.lightread,.zip" hidden @change="doImport" />
       <div v-if="busy && busyScope === 'local'" class="busy">{{ busy }}</div>
+      <CloudBackupCard unified-actions :local-busy="!!busy" @export="doExport" @import="backupInput?.click()" />
+      <details class="legacy-backup"><summary>{{ t('backup.legacy') }}</summary><p class="row-desc">{{ t('backup.legacyHint') }}</p><button class="btn" :disabled="!!busy||syncState.running||!settings.webdavUrl" @click="davRestore">{{ t('cloudBackup.restoreLegacy') }}</button><div v-if="busy && busyScope === 'dav'" class="busy" role="status">{{ busy }}</div></details>
     </section>
 
     <!-- 网络 -->
@@ -1727,8 +1720,6 @@ const APPEARANCE_OPTIONS = [
         </p>
         <p class="muted">{{ t('settings.upstream') }}: <a href="javascript:void 0" @click="download('https://github.com/yzfly/LightRead')">LightRead · 江树 / 云中江树</a></p>
         <p class="muted">{{ t('settings.manualOrigin') }}</p>
-        <label class="muted"><input v-model="settings.usageStats" type="checkbox" /> {{ t('settings.usageStatsLabel') }}</label>
-        <p class="muted">{{ t('settings.usageStatsNotice') }}</p>
         <p class="muted">{{ t('settings.privacySummary') }} <a href="javascript:void 0" @click="download(SITE_PRIVACY_URL)">{{ t('settings.privacy') }}</a>
         </p>
       </div>
@@ -1807,6 +1798,7 @@ const APPEARANCE_OPTIONS = [
         >{{ m === 0 ? t('stats.goalOff') : m }}</button>
       </div>
     </AppModal>
+    <MigrationDialog v-if="preparedMigration || migrationResult" :preview="preparedMigration?.preview" :result="migrationResult" @close="closeMigration" @confirm="confirmMigration" />
     <AppModal v-if="phoneSheet === 'backup'" :title="t('settings.backupRestore')" :description="t('settings.backupDesc')" @close="phoneSheet = ''">
       <div class="ps-list">
         <button type="button" class="ps-row" :disabled="!!busy" @click="sheetThen(doExport)">
@@ -2170,7 +2162,7 @@ h2:focus {
   margin-top: 8px;
 }
 
-/* ================= 账号与同步 ================= */
+/* ================= 备份与同步 ================= */
 .sync-bar {
   background: var(--surface-2);
   border-radius: var(--radius-lg);

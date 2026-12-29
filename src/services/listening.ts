@@ -1,3 +1,5 @@
+import { listeningLog } from './listeningLog'
+import { createListeningMeter } from './listeningMeter'
 import { effectScope, reactive, watch, type EffectScope } from 'vue'
 import { ListenPlayer } from './listenPlayer'
 import { openListenBook, type ListenBookSource, type SpokenPosition } from './listenBookSource'
@@ -14,11 +16,12 @@ import { t } from '../i18n'
 
 export type SleepMode = 0 | 15 | 30 | 60 | 'chapter'
 export const listening = reactive({
-  bookId: '', pendingBookId: '', localTooSlow: false, state: 'stopped' as 'stopped' | 'playing' | 'paused', buffering: false,
+  sessionSeconds: 0, bookId: '', pendingBookId: '', localTooSlow: false, state: 'stopped' as 'stopped' | 'playing' | 'paused', buffering: false,
   position: null as SpokenPosition | null, sleepMode: 0 as SleepMode, sleepAt: 0, sleepFading: false,
   end: '' as 'finished' | 'error' | '', endVersion: 0, sleepPauseVersion: 0, endedBookId: '',
 })
 type Session = {
+  lastMeterFlush?: number; meter: ReturnType<typeof createListeningMeter>; meterTimer?: ReturnType<typeof setInterval>;
   id: string; source: ListenBookSource; player: ListenPlayer; scope: EffectScope
   media: ReturnType<typeof listenMediaBridge>; disposed: boolean; restart: boolean
   sleepTimer?: ReturnType<typeof setTimeout>; restartTimer?: ReturnType<typeof setTimeout>
@@ -39,8 +42,19 @@ function sync(session: Session) {
   session.media.update({ state: listening.state, title: listening.position?.chapter || session.source.meta.title,
     artist: session.source.meta.author ?? '', album: session.source.meta.title, chapter: listening.position?.chapter ?? '' })
 }
+function sampleTime(session: Session, flush = false) {
+  session.meter.sample(session.player.takeListeningSeconds(), Date.now())
+  if (session === active || !active) listening.sessionSeconds = session.meter.total
+  if (flush || Date.now() - (session.lastMeterFlush ?? 0) >= 15000) {
+    session.lastMeterFlush = Date.now()
+    void session.meter.flush().catch(error => console.warn('[listening time]', error))
+  }
+}
 function release(session: Session) {
   if (session.disposed) return
+  sampleTime(session, true)
+  clearInterval(session.meterTimer)
+
   session.disposed = true
   clearTimeout(session.sleepTimer); clearTimeout(session.restartTimer)
   session.scope.stop(); session.media.close(); session.player.dispose(); session.source.close()
@@ -98,7 +112,7 @@ export async function playListening(bookId: string, index: number, pos: CursorPo
         if (command === 'pause') pauseListening()
         else if (command === 'resume') resumeListening()
       } else void skipListening(action.startsWith('seek') ? 'sentence' : 'paragraph', action === 'nexttrack' || action === 'seekforward' ? 1 : -1)
-    })
+    }, () => { if (active === created) sampleTime(created) })
     const created = { id: bookId, source, scope, media, disposed: false, restart: false, sentenceStop: false, jump: 0, settingsKey: signature(), stutters: 0 } as Session
     created.player = new ListenPlayer({
       canUseSystemSpeech: () => typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined',
@@ -112,11 +126,16 @@ export async function playListening(bookId: string, index: number, pos: CursorPo
       } },
       onEnd: reason => end(created, reason),
     })
+    created.meter = createListeningMeter((seconds, at) => listeningLog.recordReading({id: bookId, title: source.meta.title, kind: source.meta.kind}, seconds, at))
+    let beats = 0
+    created.meterTimer = setInterval(() => sampleTime(created, ++beats % 15 === 0), 1000)
+    listening.sessionSeconds = 0
     session = active = created
     registerListenPlayer(bookId, { dispose: () => release(created) })
     Object.assign(listening, { bookId, state: 'playing', buffering: false, position: null, end: '' })
     scope.run(() => watch(signature, key => {
       if (active !== created || key === created.settingsKey) return
+
       created.settingsKey = key
       created.stutters = 0; listening.localTooSlow = false
       resetEdgeFailure()
@@ -139,7 +158,7 @@ export async function playListening(bookId: string, index: number, pos: CursorPo
 export function pauseListening() {
   if (!active || listening.state !== 'playing') return
   active.jump++
-  active.player.pause(); listening.state = 'paused'; sync(active)
+  active.player.pause(); sampleTime(active, true); listening.state = 'paused'; sync(active)
 }
 export function resumeListening() {
   if (!active || listening.state !== 'paused') return

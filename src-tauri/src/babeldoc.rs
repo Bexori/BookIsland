@@ -376,7 +376,7 @@ fn run_translation(
   }
 
   let out_dir = std::env::temp_dir().join(format!(
-    "lightread-babeldoc-{}",
+    "bookisland-babeldoc-{}",
     std::time::SystemTime::now()
       .duration_since(std::time::UNIX_EPOCH)
       .map(|d| d.as_millis())
@@ -602,7 +602,7 @@ pub fn babeldoc_cancel(state: State<'_, BabeldocState>) {
 pub fn babeldoc_read_output(path: String) -> Result<tauri::ipc::Response, String> {
   let p = PathBuf::from(&path);
   let tmp = std::env::temp_dir();
-  if !p.starts_with(&tmp) || !path.contains("lightread-babeldoc-") {
+  if !p.starts_with(&tmp) || !path.contains("bookisland-babeldoc-") {
     return Err("路径不在输出目录内".into());
   }
   let bytes = std::fs::read(&p).map_err(|e| e.to_string())?;

@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        感谢反馈。填写前请先阅读 [论文阅读完整指南](https://github.com/yzfly/LightRead/blob/main/docs/paper-reading.md)。
+        感谢反馈。填写前请先阅读 [论文阅读完整指南](https://github.com/Bexori/BookIsland/blob/main/docs/paper-reading.md)。
 
         GitHub Issue 是公开的。请勿粘贴论文全文、未公开研究资料、API Key、登录凭据或包含隐私的完整日志。
 

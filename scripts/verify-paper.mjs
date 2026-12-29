@@ -72,7 +72,7 @@ function installPaperAgentBridge() {
   const events = { codex: { chat: [], worksheet: [] }, claude: { chat: [], worksheet: [] }, pi: { chat: [], worksheet: [] } }
   const sequences = { codex: { chat: 0, worksheet: 0 }, claude: { chat: 0, worksheet: 0 }, pi: { chat: 0, worksheet: 0 } }
   let active = null
-  const worksheetKey = 'lightread-agent-test-worksheet'
+  const worksheetKey = 'bookisland-agent-test-worksheet'
   const defaultWorksheet = () => ({
     version: 1,
     questions: Array.from({ length: 10 }, (_, index) => ({
@@ -95,7 +95,7 @@ function installPaperAgentBridge() {
     events[info.engine][info.conversation].push(event)
     for (const listener of listeners) listener(structuredClone(event))
   }
-  window.__LIGHTREAD_PAPER_AGENT_TEST_BRIDGE__ = {
+  window.__BOOKISLAND_PAPER_AGENT_TEST_BRIDGE__ = {
     listen(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)
@@ -221,9 +221,9 @@ function installPaperAgentBridge() {
 }
 // 注入 AI 配置指向 mock 服务 (页面脚本执行前)
 await pg.addInitScript(() => {
-  if (!localStorage.getItem('lightread-settings')) {
+  if (!localStorage.getItem('bookisland-settings')) {
     localStorage.setItem(
-      'lightread-settings',
+      'bookisland-settings',
       JSON.stringify({ version: 5, aiProvider: 'custom', aiBaseUrl: 'http://127.0.0.1:9876/v1', aiApiKey: '', aiModel: 'mock-1' }),
     )
   }
@@ -557,10 +557,10 @@ await pg.screenshot({ path: join(TMP, 'shots', '09-split.png') })
 await step('Mock AI 辅读对话、停止操作与论文十问人工修订闭环', async () => {
   await pg.addInitScript(installPaperAgentBridge)
   await pg.evaluate(() => {
-    const settings = JSON.parse(localStorage.getItem('lightread-settings') || '{}')
+    const settings = JSON.parse(localStorage.getItem('bookisland-settings') || '{}')
     settings.libraryRoot = '/tmp/lightread-agent-test'
     settings.paperAgentEngine = 'pi'
-    localStorage.setItem('lightread-settings', JSON.stringify(settings))
+    localStorage.setItem('bookisland-settings', JSON.stringify(settings))
   })
   await pg.reload({ waitUntil: 'networkidle' })
   await pg.waitForSelector('.p-holder canvas', { timeout: 15000 })

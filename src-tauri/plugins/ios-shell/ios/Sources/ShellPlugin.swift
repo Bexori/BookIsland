@@ -105,7 +105,7 @@ class ShellPlugin: Plugin {
     if controllerPatched { return }
     controllerPatched = true
     let base: AnyClass = type(of: controller)
-    let name = "LightReadShell_\(NSStringFromClass(base))"
+    let name = "BookIslandShell_\(NSStringFromClass(base))"
     guard let sub = objc_allocateClassPair(base, name, 0) else { return }
     let hidden: @convention(block) (AnyObject) -> Bool = { _ in barsHidden }
     for selector in [
@@ -180,7 +180,7 @@ class ShellPlugin: Plugin {
     }
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent("share", isDirectory: true)
     let name = (args.name as NSString).lastPathComponent
-    let file = dir.appendingPathComponent(name.isEmpty ? "LightRead" : name)
+    let file = dir.appendingPathComponent(name.isEmpty ? "BookIsland" : name)
     do {
       // 每次分享前清掉上一次的临时文件
       try? FileManager.default.removeItem(at: dir)
@@ -234,7 +234,7 @@ class ShellPlugin: Plugin {
   }
 }
 
-@_cdecl("init_plugin_lightread_shell")
+@_cdecl("init_plugin_bookisland_shell")
 public func initPlugin() -> Plugin {
   return ShellPlugin()
 }

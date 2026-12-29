@@ -54,7 +54,7 @@ export const babeldocSupported = () => isTauri()
 export function babeldocUsableProvider(): boolean {
   const s = useSettings()
   // 本机模型没有 HTTP 接口, 外部的 BabelDOC 用不了
-  return !s.aiBaseUrl.startsWith(TRIAL_BASE_URL) && !s.aiBaseUrl.startsWith('local:')
+  return !!s.aiBaseUrl.trim() && (!TRIAL_BASE_URL || !s.aiBaseUrl.startsWith(TRIAL_BASE_URL)) && !s.aiBaseUrl.startsWith('local:')
 }
 
 export async function babeldocStatus(): Promise<BabeldocStatus> {

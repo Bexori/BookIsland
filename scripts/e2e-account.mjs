@@ -1,4 +1,4 @@
-// 轻阅账号同步端到端: 本地 wrangler 起 sync-server (DEV_EXPOSE_CODE=1, 验证码随响应返回),
+// 书屿账号同步端到端: 本地 wrangler 起 sync-server (DEV_EXPOSE_CODE=1, 验证码随响应返回),
 // 两个浏览器上下文模拟两台设备, 走设置页真实的邮箱验证码登录.
 // 前置: npm run build && npx vite preview --port 4173 --strictPort &
 // 覆盖: A 导入并登录 → 同步 → B 登录只拿到记录 (不含文件) → B 导入同一本书自动匹配进度 → 退出登录
@@ -11,10 +11,10 @@ import { chromium } from 'playwright'
 const APP = 'http://localhost:4173/'
 const API_PORT = 8788
 const API = `http://127.0.0.1:${API_PORT}`
-const persist = mkdtempSync(join(tmpdir(), 'lightread-sync-api-'))
+const persist = mkdtempSync(join(tmpdir(), 'bookisland-sync-api-'))
 const wranglerArgs = ['-c', 'sync-server/wrangler.jsonc', '--persist-to', persist]
 
-execFileSync('npx', ['wrangler', 'd1', 'execute', 'lightread-sync', '--local', ...wranglerArgs,
+execFileSync('npx', ['wrangler', 'd1', 'execute', 'bookisland-sync', '--local', ...wranglerArgs,
   '--file', 'sync-server/schema.sql'], { stdio: 'ignore' })
 const server = spawn('npx', ['wrangler', 'dev', ...wranglerArgs, '--port', String(API_PORT),
   '--ip', '127.0.0.1', '--var', 'DEV_EXPOSE_CODE:1'], { stdio: 'ignore', detached: true })
@@ -24,7 +24,7 @@ for (let i = 0; ; i++) {
   await new Promise(r => setTimeout(r, 500))
 }
 
-const TMP = mkdtempSync(join(tmpdir(), 'lightread-account-'))
+const TMP = mkdtempSync(join(tmpdir(), 'bookisland-account-'))
 const txtPath = join(TMP, '账号同步.txt')
 writeFileSync(txtPath, '第一章 起\n\n' + '账号同步正文。\n'.repeat(200), 'utf-8')
 const EMAIL = `e2e-${Date.now()}@example.com`
@@ -33,7 +33,7 @@ const browser = await chromium.launch()
 const errors = []
 async function device(name) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } })
-  await context.addInitScript(api => localStorage.setItem('lightread-sync-api', api), API)
+  await context.addInitScript(api => localStorage.setItem('bookisland-sync-api', api), API)
   const page = await context.newPage()
   page.on('pageerror', e => errors.push(`[${name}] ${e.message}`))
   await page.goto(APP + '#/library', { waitUntil: 'networkidle' })
@@ -41,7 +41,7 @@ async function device(name) {
 }
 
 const listBooks = page => page.evaluate(() => new Promise((ok, err) => {
-  const r = indexedDB.open('lightread')
+  const r = indexedDB.open('bookisland')
   r.onerror = () => err(r.error)
   r.onsuccess = () => {
     const req = r.result.transaction('books').objectStore('books').getAll()
@@ -88,7 +88,7 @@ try {
   await A.waitForSelector('.book-card', { timeout: 15000 })
   const [bookA] = await listBooks(A)
   await A.evaluate(id => new Promise(ok => {
-    const r = indexedDB.open('lightread')
+    const r = indexedDB.open('bookisland')
     r.onsuccess = () => {
       const s = r.result.transaction('books', 'readwrite').objectStore('books')
       const g = s.get(id)
@@ -117,7 +117,7 @@ try {
   ok('B 导入同一本书 → 按内容指纹自动匹配进度与时长')
 
   const devices = await fetch(`${API}/v1/docs`, {
-    headers: { authorization: `Bearer ${await B.evaluate(() => JSON.parse(localStorage.getItem('lightread-account')).token)}` },
+    headers: { authorization: `Bearer ${await B.evaluate(() => JSON.parse(localStorage.getItem('bookisland-account')).token)}` },
   }).then(r => r.json())
   assert(devices.docs.length === 2, `服务端应有 2 台设备的文档, 实为 ${devices.docs.length}`)
   ok('服务端保存了两台设备的同步文档')
@@ -125,7 +125,7 @@ try {
   await B.goto(APP + '#/settings', { waitUntil: 'networkidle' })
   await B.getByRole('button', { name: '退出登录' }).click()
   await B.waitForSelector('button:has-text("发送验证码")', { timeout: 10000 })
-  assert(!(await B.evaluate(() => localStorage.getItem('lightread-account'))), '退出后本地仍有登录态')
+  assert(!(await B.evaluate(() => localStorage.getItem('bookisland-account'))), '退出后本地仍有登录态')
   ok('B 退出登录')
 
   if (errors.length) throw new Error('页面错误:\n' + errors.join('\n'))

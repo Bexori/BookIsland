@@ -35,11 +35,14 @@ export const SETTINGS_SYNC_SPEC: SettingsSpec = {
   language: SYNC,
   appearance: SYNC,
   reader: {
+    fontWeight: SYNC,
+    paragraphSpacing: SYNC,
     fontSize: SYNC,
     lineHeight: SYNC,
     gap: SYNC,
     theme: SYNC,
     flow: SYNC,
+    pageTurn: SYNC,
     maxColumnCount: SYNC,
     portraitScroll: SYNC,
     continuousScroll: SYNC,
@@ -124,6 +127,8 @@ export const SETTINGS_SYNC_SPEC: SettingsSpec = {
   webdavUser: SYNC,
   webdavPass: SECRET,
   webdavProvider: SYNC,
+  backupConnections: LOCAL,
+  cloudBackup: LOCAL,
   /** 自动同步 / 是否传书籍文件按设备 (手机可能只要进度不要书) */
   webdavSyncAuto: LOCAL,
   webdavSyncFiles: LOCAL,
@@ -207,6 +212,7 @@ export const SETTINGS_SYNC_SPEC: SettingsSpec = {
   },
   /** 可选功能开关 (书单推荐 / 互传) 是使用偏好, 随同步带到其他设备 */
   features: {
+    papers: SYNC,
     recommendedBooklists: SYNC,
     transfer: SYNC,
   },

@@ -35,7 +35,7 @@ try {
   const page = await context.newPage()
   page.on('pageerror', e => errors.push(e.message))
   await page.goto(base)
-  await page.evaluate(() => localStorage.setItem('lightread-settings', JSON.stringify({
+  await page.evaluate(() => localStorage.setItem('bookisland-settings', JSON.stringify({
     version: 14, language: 'zh', appearance: 'light', usageStats: false,
     aiProvider: 'custom', aiBaseUrl: 'https://readme-demo.invalid/v1', aiModel: 'readme-demo',
     features: { recommendedBooklists: true }, dailyGoalMinutes: 30,

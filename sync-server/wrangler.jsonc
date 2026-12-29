@@ -3,23 +3,23 @@
 // DEV_EXPOSE_CODE 只能出现在本地 .dev.vars (见 .dev.vars.example), 生产配置里绝不能设
 {
   "$schema": "../node_modules/wrangler/config-schema.json",
-  "name": "lightread-sync",
+  "name": "bookisland-sync",
   "main": "src/index.ts",
   "compatibility_date": "2026-07-01",
-  "routes": [{ "pattern": "sync.jiangshu.ai", "custom_domain": true }],
+  "routes": [],
   "workers_dev": false,
   // 不记录调用日志 (其中含请求头, 即 IP / UA): 匿名统计承诺不留存这些; console.error 等自定义日志照常
   "observability": { "enabled": true, "logs": { "invocation_logs": false } },
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "lightread-sync",
-      "database_id": "4468f65a-9f00-4b32-9982-3d615b8f5014"
+      "database_name": "bookisland-sync",
+      "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID"
     }
   ],
-  "r2_buckets": [{ "binding": "DOCS", "bucket_name": "lightread-sync" }],
+  "r2_buckets": [{ "binding": "DOCS", "bucket_name": "bookisland-sync" }],
   "vars": {
-    "MAIL_FROM": "轻阅 LightRead <noreply@jiangshu.ai>"
+    "MAIL_FROM": "BookIsland <configure-your-sender@example.invalid>"
   },
   // 每天清理过期的验证码与旧计数, 聚合 90 天前的统计心跳 (UTC 03:17)
   "triggers": { "crons": ["17 3 * * *"] }

@@ -98,7 +98,7 @@ fn doubao_speech_rate(rate: f64) -> i64 {
 
 fn doubao_body(req: &CloudTtsRequest) -> Value {
     json!({
-        "user": { "uid": "lightread" },
+        "user": { "uid": "bookisland" },
         "req_params": {
             "text": req.text,
             "speaker": req.voice,

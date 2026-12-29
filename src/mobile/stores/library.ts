@@ -1,3 +1,4 @@
+import { journalProgress, recentProgress, readProgressJournal, persistProgress, forgetProgressJournal } from '../../services/progressRecovery'
 import { defineStore } from 'pinia'
 import { stopListenSessionForBook } from '../../services/listenSession.ts'
 import type { BooklistRec, BooklistWantedRec, BookMeta } from '../../storage'
@@ -60,6 +61,15 @@ export const useLibrary = defineStore('library', {
       // A refresh can read the old rows while the reader is flushing its time.
       // Reading time is cumulative: keep a credit that finished during this read.
       const credited = new Map(this.books.map(book => [book.id, book.readingSeconds ?? 0]))
+      for (const book of books) {
+        const recovery = readProgressJournal(book.id)
+        if (recovery && recovery.lastReadAt > (book.lastReadAt ?? 0)) {
+          Object.assign(book, recovery)
+          await persistProgress(storage, book.id, recovery).catch(error => console.warn('[progress recovery]', error))
+        }
+        const latest = recentProgress(book.id)
+        if (latest && latest.lastReadAt > (book.lastReadAt ?? 0)) Object.assign(book, latest)
+      }
       this.books = books.map(book => ({
         ...book,
         readingSeconds: Math.max(book.readingSeconds ?? 0, credited.get(book.id) ?? 0),
@@ -94,6 +104,7 @@ export const useLibrary = defineStore('library', {
       }
       const removed = this.books.find(b => b.id === id)
       await storage.deleteBook(id)
+      forgetProgressJournal(id)
       if (removed?.format === 'pdf') {
         // PDF 的电子书形态: 重排缓存与本机记住的打开方式一并清掉
         forgetPdfView(id)
@@ -206,11 +217,11 @@ export const useLibrary = defineStore('library', {
       if (booklist) booklist.updatedAt = Date.now()
     },
     async saveProgress(id: string, location: string, progress: number) {
-      const storage = await getStorage()
-      const patch = { location, progress, lastReadAt: Date.now() }
-      await storage.updateBook(id, patch)
+      const patch = journalProgress(id, location, progress)
+      if (!patch) return
       const book = this.books.find(b => b.id === id)
       if (book) Object.assign(book, patch)
+      await persistProgress(await getStorage(), id, patch)
     },
     /** 累加阅读时长 (秒), 同时记入每日阅读记录 (at: 归到哪一天, 缺省为现在) */
     async addReadingTime(id: string, seconds: number, at?: number) {

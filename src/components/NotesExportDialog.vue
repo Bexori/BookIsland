@@ -14,7 +14,7 @@ import { t } from '../i18n'
 const props = defineProps<{ book: NotesBook; items: NoteItem[]; lang: 'zh' | 'en'; busy?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 
-const STORE_KEY = 'lightread-notes-export'
+const STORE_KEY = 'bookisland-notes-export'
 interface Prefs { format: NotesFormat; chapters: boolean; notes: boolean; time: boolean; bookmarks: boolean; colors: string[] }
 function loadPrefs(): Prefs {
   const base: Prefs = { format: 'md', chapters: true, notes: true, time: false, bookmarks: false, colors: [] }

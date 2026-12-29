@@ -1,5 +1,5 @@
 /**
- * 互传 · 轻阅账号通道 (sync.jiangshu.ai, 接口见 docs/account-api.md「互传」).
+ * 互传 · 书屿账号通道 (sync.jiangshu.ai, 接口见 docs/account-api.md「互传」).
  * 文件: 先 POST 建记录, 再 PUT /v1/transfers/:id/blob 上传本体 (带进度).
  */
 import { defaultTransport, downloadBlob, jsonCall, uploadBlob, type Transport } from './http.ts'

@@ -97,7 +97,7 @@ test('file trees are cached for 24 hours and duplicate repo names are searched o
   assert.equal((await service.searchGithubBooks(['owner/books', 'OWNER/BOOKS'], '')).hits.length, 1)
   await service.searchGithubBooks(['OWNER/BOOKS'], '')
   assert.equal(calls, 1)
-  const [key, value] = [...cache.entries()].find(([key]) => key.startsWith('lightread-ghtree-'))
+  const [key, value] = [...cache.entries()].find(([key]) => key.startsWith('bookisland-ghtree-'))
   cache.set(key, JSON.stringify({ ...JSON.parse(value), at: Date.now() - 25 * 60 * 60 * 1000 }))
   await service.searchGithubBooks(['OWNER/BOOKS'], '')
   assert.equal(calls, 2)

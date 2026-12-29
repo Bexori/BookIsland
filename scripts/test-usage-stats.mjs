@@ -32,12 +32,12 @@ test('每天: 打开应用一次, 第一次打开书再一次', () => {
 
 import { isTestEnvironment } from '../src/services/usageStatsCore.ts'
 test('自动化测试与本机预览不上报, App 内 (tauri.localhost) 照常', () => {
-  assert.equal(isTestEnvironment({ webdriver: true }, 'lightread.example', false), true)
+  assert.equal(isTestEnvironment({ webdriver: true }, 'bookisland.example', false), true)
   assert.equal(isTestEnvironment({}, 'localhost', false), true)
   assert.equal(isTestEnvironment({}, '127.0.0.1', false), true)
   assert.equal(isTestEnvironment({}, 'tauri.localhost', true), false)
   assert.equal(isTestEnvironment({}, 'localhost', true), false, 'macOS App 的 tauri://localhost')
-  assert.equal(isTestEnvironment({ webdriver: false }, 'lightread.ethereal-ai.workers.dev', false), false)
+  assert.equal(isTestEnvironment({ webdriver: false }, 'bookisland.ethereal-ai.workers.dev', false), false)
 })
 
 import { addDjKeyWordChunk, addDjReading, pendingDjDays, pruneDjStore } from '../src/services/usageStatsCore.ts'

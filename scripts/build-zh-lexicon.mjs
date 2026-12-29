@@ -58,7 +58,7 @@ function arg(name) {
 }
 const offline = process.argv.includes('--offline')
 const cacheDir = arg('--cache') ?? process.env.ZH_LEXICON_CACHE
-  ?? join(process.env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'lightread', 'zh-lexicon')
+  ?? join(process.env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'bookisland', 'zh-lexicon')
 const outLexicon = arg('--out') ?? join(ROOT, 'src/data/zh-lexicon.txt')
 const outMerge = arg('--out-merge') ?? join(ROOT, 'src/services/readingModes/zhMergeWords.ts')
 

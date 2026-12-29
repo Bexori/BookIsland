@@ -22,8 +22,8 @@ export interface GeneratedPaperTranslationContext {
 }
 
 const storageKey = (bookId: string, targetLanguage: BabeldocTargetLanguageCode) =>
-  `lightread-paper-translation-context:${bookId}:${targetLanguage}`
-const legacyStorageKey = (bookId: string) => `lightread-paper-translation-context:${bookId}`
+  `bookisland-paper-translation-context:${bookId}:${targetLanguage}`
+const legacyStorageKey = (bookId: string) => `bookisland-paper-translation-context:${bookId}`
 
 function cleanPdfText(text: string): string {
   return text

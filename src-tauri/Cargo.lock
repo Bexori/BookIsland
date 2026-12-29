@@ -386,6 +386,54 @@ dependencies = [
 ]
 
 [[package]]
+name = "bookisland"
+version = "0.1.2"
+dependencies = [
+ "base64 0.22.1",
+ "bzip2 0.5.2",
+ "crc32fast",
+ "encoding_rs",
+ "flate2",
+ "fontdb",
+ "futures-util",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "libc",
+ "llama-cpp-2",
+ "llama-cpp-sys-2",
+ "log",
+ "regex",
+ "reqwest 0.12.22",
+ "roxmltree",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sherpa-onnx",
+ "tar",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-bookisland-shell",
+ "tauri-plugin-dialog",
+ "tauri-plugin-fs",
+ "tauri-plugin-global-shortcut",
+ "tauri-plugin-http",
+ "tauri-plugin-log",
+ "tauri-plugin-opener",
+ "tauri-plugin-single-instance",
+ "tauri-plugin-sql",
+ "tokio",
+ "tokio-tungstenite",
+ "tokio-util",
+ "unrar",
+ "ureq",
+ "uuid",
+ "windows",
+ "windows-sys 0.59.0",
+]
+
+[[package]]
 name = "borsh"
 version = "1.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2019,6 +2067,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6dbf3de79e51f3d586ab4cb9d5c3e2c14aa28ed23d180cf89b4df0454a69cc87"
 
 [[package]]
+name = "httpdate"
+version = "1.0.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "df3b46402a9d5adb4c86a0cf463f42e19994e3ee891101b1841f30a545cb49a9"
+
+[[package]]
 name = "hyper"
 version = "1.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2032,6 +2086,7 @@ dependencies = [
  "http",
  "http-body",
  "httparse",
+ "httpdate",
  "itoa",
  "pin-project-lite",
  "smallvec",
@@ -2440,51 +2495,6 @@ dependencies = [
  "cc",
  "pkg-config",
  "vcpkg",
-]
-
-[[package]]
-name = "lightread"
-version = "0.1.1"
-dependencies = [
- "base64 0.22.1",
- "bzip2 0.5.2",
- "crc32fast",
- "encoding_rs",
- "flate2",
- "fontdb",
- "futures-util",
- "libc",
- "llama-cpp-2",
- "llama-cpp-sys-2",
- "log",
- "regex",
- "reqwest 0.12.22",
- "roxmltree",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2",
- "sherpa-onnx",
- "tar",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-fs",
- "tauri-plugin-global-shortcut",
- "tauri-plugin-http",
- "tauri-plugin-lightread-shell",
- "tauri-plugin-log",
- "tauri-plugin-opener",
- "tauri-plugin-single-instance",
- "tauri-plugin-sql",
- "tokio",
- "tokio-tungstenite",
- "tokio-util",
- "unrar",
- "ureq",
- "uuid",
- "windows",
- "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -4895,6 +4905,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "tauri-plugin-bookisland-shell"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "tauri",
+ "tauri-plugin",
+]
+
+[[package]]
 name = "tauri-plugin-dialog"
 version = "2.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4973,15 +4992,6 @@ dependencies = [
  "tokio",
  "url",
  "urlpattern",
-]
-
-[[package]]
-name = "tauri-plugin-lightread-shell"
-version = "0.1.0"
-dependencies = [
- "serde_json",
- "tauri",
- "tauri-plugin",
 ]
 
 [[package]]

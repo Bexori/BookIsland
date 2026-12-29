@@ -83,7 +83,7 @@ test('DSP 工厂自包含: 源码可以脱离模块作用域执行 (AudioWorklet
   g.render(L, R, 128)
   assert.ok(L.some(x => x !== 0))
   const src = workletSource()
-  assert.match(src, /registerProcessor\('lightread-ambient'/)
+  assert.match(src, /registerProcessor\('bookisland-ambient'/)
   assert.match(src, /extends AudioWorkletProcessor/)
   // 不能有 ES 模块语法 (Blob 模块里没有可解析的相对 import)
   assert.doesNotMatch(src, /^\s*import\s/m)
@@ -94,7 +94,7 @@ test('Worklet 源码在假的 AudioWorkletGlobalScope 里能注册并输出声�
   class FakeProcessor { constructor() { this.port = { onmessage: null } } }
   const scope = new Function('AudioWorkletProcessor', 'registerProcessor', 'sampleRate', workletSource())
   scope(FakeProcessor, (name, cls) => { Registered = { name, cls } }, FS)
-  assert.equal(Registered.name, 'lightread-ambient')
+  assert.equal(Registered.name, 'bookisland-ambient')
   const p = new Registered.cls({ processorOptions: { kind: 'noise', seed: 9, params: { color: 'brown' } } })
   const out = [[new Float32Array(128), new Float32Array(128)]]
   assert.equal(p.process([], out), true)
@@ -413,7 +413,7 @@ const goodManifest = () => ({ version: 1, baseUrl: 'https://example.com/ambient/
 test('清单校验: 内置清单有效、许可只有 CC0, 总体积 ≤ 20 MB', () => {
   const r = validateManifest(BUILTIN_MANIFEST)
   assert.ok(r.ok, r.ok ? '' : r.errors.join('\n'))
-  assert.equal(BUILTIN_MANIFEST.baseUrl, 'https://lightread-assets.jiangshu.ai/ambient/v1/')
+  assert.equal(BUILTIN_MANIFEST.baseUrl, 'https://assets.bookisland.invalid/ambient/v1/')
   for (const it of BUILTIN_MANIFEST.items) {
     assert.equal(it.license, 'CC0-1.0')
     assert.ok(Math.abs(it.loudness.integratedLufs + 27) <= 2, `${it.id} 响度 ${it.loudness.integratedLufs}`)

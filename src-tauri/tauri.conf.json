@@ -1,8 +1,8 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "BookIsland",
-  "version": "0.1.1",
-  "identifier": "com.yzfly.lightread",
+  "version": "0.1.2",
+  "identifier": "com.bexori.bookisland",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:5173",
@@ -153,12 +153,14 @@
     "windows": {
       "nsis": {
         "languages": ["English", "SimpChinese", "TradChinese"],
-        "displayLanguageSelector": false
+        "displayLanguageSelector": false,
+        "template": "installer/installer.nsi",
+        "installerHooks": "installer/upgrade-compat.nsh"
       }
     },
     "android": {
       "debugApplicationIdSuffix": ".debug",
-      "versionCode": 2013001
+      "versionCode": 2013002
     }
   }
 }

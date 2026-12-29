@@ -2,11 +2,11 @@
 // 本机 Android 打包的唯一入口: npm run android:build
 // 与 CI (release.yml) 保持同一套参数, 避免手敲命令漏项:
 //  - CARGO_PROFILE_DEV_DEBUG=0: `--debug` 走 Cargo dev profile, 默认带完整 DWARF,
-//    Gradle 又保留调试符号 (keepDebugSymbols), liblightread_lib.so 会从 ~90MB 涨到 ~290MB;
+//    Gradle 又保留调试符号 (keepDebugSymbols), libbookisland_lib.so 会从 ~90MB 涨到 ~290MB;
 //  - 先 :app:clean, 防止增量 ZIP 留下整份旧原生库的空洞;
 //  - gen/android 不入库: 打包前把入库的 src-tauri/android/MainActivity.kt 覆盖进去并打清单补丁
-//    (app-v2.4.0 曾用旧工程里的 MainActivity 打包, 缺了 LightReadLifecycle 桥);
-//  - 必须有固定签名 LIGHTREAD_ANDROID_KEYSTORE (按调试签名约定: androiddebugkey / android)。`--debug` 构建只认
+//    (app-v2.4.0 曾用旧工程里的 MainActivity 打包, 缺了 BookIslandLifecycle 桥);
+//  - 必须有固定签名 BOOKISLAND_ANDROID_KEYSTORE (按调试签名约定: androiddebugkey / android)。`--debug` 构建只认
 //    $ANDROID_USER_HOME/debug.keystore, 这里放进临时目录交给 Gradle, 不碰本机 ~/.android;
 //    以前没接上, 本机调试签名与固定签名不同的机器会打出换了签名的包 (发版检查才拦下);
 //  - 本机模型引擎 (llama.cpp, src-tauri/src/local_llm) 要 cmake 在 PATH 里, 生成绑定要 libclang:
@@ -44,16 +44,16 @@ if (!env.LIBCLANG_PATH) {
   const lib = prebuilt ? join(ndkRoot, 'toolchains/llvm/prebuilt', prebuilt, 'lib') : ''
   if (lib && existsSync(lib)) env.LIBCLANG_PATH = lib
 }
-if (!env.LIGHTREAD_ANDROID_KEYSTORE) {
-  const key = join(homedir(), '.config/lightread/signing/lightread-android.jks')
-  if (!existsSync(key)) throw new Error('LIGHTREAD_ANDROID_KEYSTORE 未设置, 且找不到固定签名 ~/.config/lightread/signing/lightread-android.jks')
-  env.LIGHTREAD_ANDROID_KEYSTORE = key
+if (!env.BOOKISLAND_ANDROID_KEYSTORE) {
+  const key = join(homedir(), '.config/bookisland/signing/bookisland-android.jks')
+  if (!existsSync(key)) throw new Error('BOOKISLAND_ANDROID_KEYSTORE 未设置, 且找不到固定签名 ~/.config/bookisland/signing/bookisland-android.jks')
+  env.BOOKISLAND_ANDROID_KEYSTORE = key
 }
 
-const userHome = mkdtempSync(join(tmpdir(), 'lightread-android-user-'))
-if (dirname(resolve(userHome)) !== resolve(tmpdir()) || !basename(userHome).startsWith('lightread-android-user-')) throw new Error('Unexpected signing temporary directory')
+const userHome = mkdtempSync(join(tmpdir(), 'bookisland-android-user-'))
+if (dirname(resolve(userHome)) !== resolve(tmpdir()) || !basename(userHome).startsWith('bookisland-android-user-')) throw new Error('Unexpected signing temporary directory')
 process.on('exit', () => rmSync(userHome, { recursive: true, force: true }))
-copyFileSync(env.LIGHTREAD_ANDROID_KEYSTORE, join(userHome, 'debug.keystore'))
+copyFileSync(env.BOOKISLAND_ANDROID_KEYSTORE, join(userHome, 'debug.keystore'))
 env.ANDROID_USER_HOME = userHome
 
 const project = 'src-tauri/gen/android'
@@ -66,7 +66,7 @@ run('npm', ['run', '--silent', 'test:reader-feedback'])
 run('npm', ['run', '--silent', 'check:i18n-keys'])
 // 格式兼容语料 (各种格式的书逐本导入、打开), 不过不打包; 第一次会下载约 30MB 测试书到 ~/.cache/lightread-format-corpus
 run('npm', ['run', '--silent', 'test:format-corpus'])
-const activity = join(project, 'app/src/main/java/com/yzfly/lightread/MainActivity.kt')
+const activity = join(project, 'app/src/main/java/com/bexori/bookisland/MainActivity.kt')
 if (!existsSync(activity)) throw new Error(`找不到 ${activity}: 先运行 npx tauri android init`)
 copyFileSync('src-tauri/android/MainActivity.kt', activity)
 // 启动器图标: init 生成的是 Tauri 默认图标 (app-v2.11.0 带着它发了出去), 每次打包用入库的整套覆盖

@@ -1,7 +1,7 @@
 // 双语对照 (issue #23, 2026-11-19 用户确认: 逐段翻译, 只用本机翻译模型) 的浏览器端到端。
 // 本机模型的原生命令 (local_llm_*) 用替身; 页面先以网页存储启动, 导入书后再装替身 (同 e2e-translate)。
 //   E2E_BASE=http://localhost:<端口> node scripts/e2e-bilingual.mjs              (桌面界面, vite dev)
-//   E2E_MOBILE=1 E2E_BASE=http://localhost:<端口> node scripts/e2e-bilingual.mjs  (LIGHTREAD_UI=mobile 的 vite dev)
+//   E2E_MOBILE=1 E2E_BASE=http://localhost:<端口> node scripts/e2e-bilingual.mjs  (BOOKISLAND_UI=mobile 的 vite dev)
 // 检查: 没下载模型时只给下载入口 → 打开后从当前段起逐段出译文 (每段一次本机请求, 不联网)
 // → 划线位置 (CFI) 不变、译文不能选中 → 关掉后正文还原 → 再打开 / 重新载入直接用缓存, 不再调模型。
 import assert from 'node:assert/strict'
@@ -19,8 +19,8 @@ const ctx = await browser.newContext({
   locale: 'zh-CN', reducedMotion: 'reduce', serviceWorkers: 'block',
 })
 await ctx.addInitScript(() => {
-  localStorage.setItem('lightread-language', 'zh')
-  if (!localStorage.getItem('lightread-settings')) localStorage.setItem('lightread-settings', JSON.stringify({ version: 14, language: 'zh' }))
+  localStorage.setItem('bookisland-language', 'zh')
+  if (!localStorage.getItem('bookisland-settings')) localStorage.setItem('bookisland-settings', JSON.stringify({ version: 14, language: 'zh' }))
 })
 let network = 0
 await ctx.route('**/v1/translate', route => { network++; return route.abort() })

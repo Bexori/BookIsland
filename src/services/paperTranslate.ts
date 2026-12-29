@@ -18,7 +18,7 @@ const SYSTEM_PROMPT =
 /** 单请求段落字符预算 (过长分批, 兼容试用通道上下文限制) */
 const BATCH_CHAR_BUDGET = 6000
 
-const cacheKey = (bookId: string, page: number) => `lightread-ptr:${bookId}:${page}`
+const cacheKey = (bookId: string, page: number) => `bookisland-ptr:${bookId}:${page}`
 
 export function cachedTranslation(bookId: string, page: number, expect: number): string[] | null {
   try {

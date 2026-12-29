@@ -5,6 +5,7 @@
  *  - 桌面端经 Rust HTTP (支持代理, 无 CORS 限制), Web 端直接 fetch
  *  - SSE 流式输出
  */
+import { TRIAL_SERVICE_URL } from './onlineServices.ts'
 import { fetchRemote } from './net'
 import { useSettings } from '../stores/settings'
 import { t } from '../i18n'
@@ -24,24 +25,24 @@ export interface AiProviderPreset {
 }
 
 /** 内置试用通道 (Cloudflare Worker 中转, 密钥在服务端): 开箱即用, 有限速 */
-export const TRIAL_BASE_URL = 'https://lightread-ai.jiangshu.ai/v1'
+export const TRIAL_BASE_URL = TRIAL_SERVICE_URL
 
 export const AI_PROVIDERS: AiProviderPreset[] = [
-  {
+  ...(TRIAL_BASE_URL ? [{
     id: 'trial',
     label: '内置试用通道',
     baseUrl: TRIAL_BASE_URL,
     // 服务端转发到 SiliconFlow DeepSeek-V4-Flash (关思考); 旧客户端的 glm-4.7-flash 由 relay 映射到同一模型
     defaultModel: 'deepseek-ai/DeepSeek-V4-Flash',
     needsKey: false,
-  },
+  }] : []),
   {
     id: 'siliconflow',
     label: '硅基流动 SiliconFlow',
     baseUrl: 'https://api.siliconflow.cn/v1',
     defaultModel: 'deepseek-ai/DeepSeek-V4-Flash',
     needsKey: true,
-    docsUrl: 'https://cloud.siliconflow.cn/i/TxUlXG3u',
+    docsUrl: 'https://cloud.siliconflow.cn/',
   },
   {
     id: 'deepseek',
@@ -108,7 +109,7 @@ export const AI_PROVIDERS: AiProviderPreset[] = [
 ]
 
 export const providerById = (id: string) =>
-  AI_PROVIDERS.find(p => p.id === id) ?? AI_PROVIDERS[0]
+  AI_PROVIDERS.find(p => p.id === id) ?? AI_PROVIDERS.find(p => p.id === 'custom')!
 
 export interface AiMessage {
   role: 'system' | 'user' | 'assistant'
@@ -125,7 +126,7 @@ export function trialDeviceId(): string {
 }
 
 function deviceId(): string {
-  const KEY = 'lightread-device-id'
+  const KEY = 'bookisland-device-id'
   let id = localStorage.getItem(KEY)
   if (!id) {
     id = crypto.randomUUID()
@@ -170,6 +171,7 @@ export async function* chatStream(
     }
     return
   }
+  if (!aiConfigured()) throw new Error(t('services.aiRequired'))
   const url = s.aiBaseUrl.trim().replace(/\/+$/, '') + '/chat/completions'
   const res = await fetchRemote(url, undefined, {
     method: 'POST',
@@ -178,7 +180,7 @@ export async function* chatStream(
       accept: 'text/event-stream, application/json',
       ...(s.aiApiKey.trim() ? { authorization: `Bearer ${s.aiApiKey.trim()}` } : {}),
       // 试用通道: 携带匿名设备标识用于每日配额
-      ...(s.aiBaseUrl.startsWith(TRIAL_BASE_URL) ? { 'x-device-id': deviceId() } : {}),
+      ...(TRIAL_BASE_URL && s.aiBaseUrl.startsWith(TRIAL_BASE_URL) ? { 'x-device-id': deviceId() } : {}),
     },
     body: JSON.stringify({
       model: s.aiModel.trim(),

@@ -36,7 +36,10 @@
  * Vite resolves `foliate-js/view.js`'s `./paginator.js` to this file (vite.config.ts).
  */
 import * as CFI from 'foliate-js/epubcfi.js'
-import { relativizeBookResource } from '../../services/bookFontSize.ts'
+import { PageCurlController } from '../../services/pageCurl/controller.ts'
+import { capturePage } from '../../services/pageCurl/snapshot.ts'
+import { swipeAxis } from '../../services/readerTapZone.ts'
+import { relativizeBookResource, transformBookStylesheet } from '../../services/bookFontSize.ts'
 import { scrolledPageGeometry } from '../../services/portraitLayout.ts'
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
@@ -312,6 +315,8 @@ const setStylesImportant = (el, styles) => {
 }
 
 class View {
+    // Keep author limits separate from our responsive inline styles.
+    #mediaLimits = new WeakMap()
     #observer = new ResizeObserver(() => this.expand())
     #element = document.createElement('div')
     #iframe = document.createElement('iframe')
@@ -465,19 +470,32 @@ class View {
         this.expand()
     }
     setImageSize() {
-        const { width, height, margin } = this.#layout
+        const { width, height, margin, columnWidth } = this.#layout
         const vertical = this.#vertical
         const doc = this.document
+        const inlineLimit = Math.max(1, Math.floor(columnWidth))
+        const cap = value => {
+            const limit = inlineLimit + 'px'
+            if (!value || value === 'none' || value === '0px') return limit
+            const limited = 'min(' + value + ', ' + limit + ')'
+            return CSS.supports('max-width', limited) ? limited : limit
+        }
         for (const el of doc.body.querySelectorAll('img, svg, video')) {
-            // preserve max size if they are already set
-            const { maxHeight, maxWidth } = doc.defaultView.getComputedStyle(el)
+            // Never reuse a previously injected pixel cap as the book's own limit:
+            // narrowing then widening the window must allow images to grow again.
+            let authored = this.#mediaLimits.get(el)
+            if (!authored) {
+                const { maxHeight, maxWidth } = doc.defaultView.getComputedStyle(el)
+                authored = { maxHeight, maxWidth }
+                this.#mediaLimits.set(el, authored)
+            }
+            const { maxHeight, maxWidth } = authored
             setStylesImportant(el, {
-                'max-height': vertical
-                    ? (maxHeight !== 'none' && maxHeight !== '0px' ? maxHeight : '100%')
-                    : `${height - margin * 2}px`,
+                'max-height': vertical ? cap(maxHeight)
+                    : this.#column ? Math.max(1, height - margin * 2) + 'px' : maxHeight,
                 'max-width': vertical
-                    ? `${width - margin * 2}px`
-                    : (maxWidth !== 'none' && maxWidth !== '0px' ? maxWidth : '100%'),
+                    ? this.#column ? Math.max(1, width - margin * 2) + 'px' : maxWidth
+                    : cap(maxWidth),
                 'object-fit': 'contain',
                 'page-break-inside': 'avoid',
                 'break-inside': 'avoid',
@@ -553,10 +571,11 @@ export class Paginator extends HTMLElement {
     static observedAttributes = [
         'flow', 'gap', 'margin',
         'max-inline-size', 'max-block-size', 'max-column-count',
-        'continuous', 'column-count', 'writing-mode', // LightRead: auto / fixed columns
+        'page-curl', 'continuous', 'column-count', 'writing-mode', // LightRead: auto / fixed columns
     ]
     // LightRead: marker so the build can be checked for the fork (scripts / grep dist)
     static lightreadFork = 'lightread-continuous-paginator/1'
+    #curl
     #root = this.attachShadow({ mode: 'closed' })
     #observer = new ResizeObserver(() => this.render())
     #top
@@ -737,10 +756,24 @@ export class Paginator extends HTMLElement {
         this.addEventListener('touchstart', this.#onTouchStart.bind(this), opts)
         this.addEventListener('touchmove', this.#onTouchMove.bind(this), opts)
         this.addEventListener('touchend', this.#onTouchEnd.bind(this))
+        this.addEventListener('touchcancel', this.#onTouchCancel.bind(this))
+        this.#curl = new PageCurlController(this, this.#root, {
+            enabled: () => this.pageCurlEnabled,
+            boundary: dir => dir < 0 ? this.atStart : this.atEnd,
+            capture: dir => this.#captureCurlPages(dir),
+            commit: async dir => {
+                const animated = this.hasAttribute('animated')
+                this.removeAttribute('animated')
+                try { await this.#turnPage(dir, undefined, true) }
+                finally { if (animated) this.setAttribute('animated', '') }
+            },
+        })
         this.addEventListener('load', ({ detail: { doc } }) => {
+            this.#curl.bindDocument(doc)
             doc.addEventListener('touchstart', this.#onTouchStart.bind(this), opts)
             doc.addEventListener('touchmove', this.#onTouchMove.bind(this), opts)
             doc.addEventListener('touchend', this.#onTouchEnd.bind(this))
+            doc.addEventListener('touchcancel', this.#onTouchCancel.bind(this))
         })
         // LightRead: continuous mode needs to know whether a finger is down
         const trackTouch = e => {
@@ -864,18 +897,7 @@ export class Paginator extends HTMLElement {
             }
             const w = innerWidth
             const h = innerHeight
-            detail.data = Promise.resolve(detail.data).then(data => relativizeBookResource('text/css', data)
-                // unprefix as most of the props are (only) supported unprefixed
-                // LightRead: no lookbehind (Safari < 16.4), same result
-                .replace(/([{\s;])-epub-/gi, '$1')
-                // replace vw and vh as they cause problems with layout
-                .replace(/(\d*\.?\d+)vw/gi, (_, d) => parseFloat(d) * w / 100 + 'px')
-                .replace(/(\d*\.?\d+)vh/gi, (_, d) => parseFloat(d) * h / 100 + 'px')
-                // `page-break-*` unsupported in columns; replace with `column-break-*`
-                .replace(/page-break-(after|before|inside)\s*:/gi, (_, x) =>
-                    `-webkit-column-break-${x}:`)
-                .replace(/break-(after|before|inside)\s*:\s*(avoid-)?page/gi, (_, x, y) =>
-                    `break-${x}: ${y ?? ''}column`))
+            detail.data = Promise.resolve(detail.data).then(data => transformBookStylesheet(data, w, h))
         })
     }
     #createView() {
@@ -998,6 +1020,7 @@ export class Paginator extends HTMLElement {
         return { height, width, margin, gap, columnWidth }
     }
     render() {
+        this.#curl?.resize()
         if (this.#mode === 'cont') return this.#contRender()
         if (!this.#view) return
         this.#view.render(this.#beforeRender({
@@ -1037,7 +1060,7 @@ export class Paginator extends HTMLElement {
             const slot = this.#primary
             return slot?.view ? slot.view.element.getBoundingClientRect().height : 0
         }
-        return this.#view.element.getBoundingClientRect()[this.sideProp]
+        return this.#view?.element.getBoundingClientRect()[this.sideProp] ?? 0
     }
     get start() {
         if (this.#mode === 'cont') {
@@ -1173,14 +1196,17 @@ export class Paginator extends HTMLElement {
         })
     }
     #onTouchStart(e) {
+        if (this.pageCurlEnabled) return
         const touch = e.changedTouches[0]
         this.#touchState = {
             x: touch?.screenX, y: touch?.screenY,
+            sx: touch?.screenX, sy: touch?.screenY, axis: null, position: this.containerPosition,
             t: e.timeStamp,
             vx: 0, xy: 0,
         }
     }
     #onTouchMove(e) {
+        if (this.pageCurlEnabled) return
         const state = this.#touchState
         if (state.pinched) return
         state.pinched = globalThis.visualViewport.scale > 1
@@ -1199,21 +1225,30 @@ export class Paginator extends HTMLElement {
         const x = touch.screenX, y = touch.screenY
         const dx = state.x - x, dy = state.y - y
         const dt = e.timeStamp - state.t
+        if (this.hasAttribute('horizontal-turn')) {
+            state.axis ??= swipeAxis(x - state.sx, y - state.sy)
+            if (state.axis !== 'horizontal') return
+        }
         state.x = x
         state.y = y
         state.t = e.timeStamp
         state.vx = dx / dt
         state.vy = dy / dt
         this.#touchScrolled = true
-        if (Math.abs(dx) >= Math.abs(dy)) {
+        if (this.hasAttribute('horizontal-turn')) {
+            state.vy = state.vx // vertical writing still responds to a physical horizontal gesture
+            this.scrollBy(this.#vertical ? 0 : dx, this.#vertical ? dx : 0)
+        } else if (Math.abs(dx) >= Math.abs(dy)) {
             this.scrollBy(dx, 0)
         } else if (Math.abs(dy) > Math.abs(dx)) {
             this.scrollBy(0, dy)
         }
     }
     #onTouchEnd() {
+        if (this.pageCurlEnabled || !this.#touchState) return
         this.#touchScrolled = false
         if (this.scrolled) return
+        if (this.hasAttribute('horizontal-turn') && this.#touchState.axis !== 'horizontal') return
 
         // XXX: Firefox seems to report scale as 1... sometimes...?
         // at this point I'm basically throwing `requestAnimationFrame` at
@@ -1222,6 +1257,13 @@ export class Paginator extends HTMLElement {
             if (globalThis.visualViewport.scale === 1)
                 this.snap(this.#touchState.vx, this.#touchState.vy)
         })
+    }
+    get horizontalTurnActive() { return this.hasAttribute('horizontal-turn') && this.#touchState?.axis === 'horizontal' }
+    #onTouchCancel() {
+        if (!this.hasAttribute('horizontal-turn')) return
+        if (this.#touchState && this.#touchScrolled) this.containerPosition = this.#touchState.position
+        this.#touchScrolled = false
+        this.#touchState = null
     }
     // allows one to process rects as if they were LTR and horizontal
     #getRectMapper() {
@@ -1458,6 +1500,7 @@ export class Paginator extends HTMLElement {
             detail.size = 1 / (pages - 2)
         }
         this.dispatchEvent(new CustomEvent('relocate', { detail }))
+        this.#curl?.invalidate()
     }
     async #display(promise) {
         const { index, src, anchor, onLoad, select, focus } = await promise
@@ -1530,7 +1573,7 @@ export class Paginator extends HTMLElement {
                 .catch(e => {
                     console.warn(e)
                     console.warn(new Error(`Failed to load section ${index}`))
-                    return {}
+                    throw e
                 }))
         }
     }
@@ -1588,25 +1631,80 @@ export class Paginator extends HTMLElement {
         for (let index = this.#index + dir; this.#canGoToIndex(index); index += dir)
             if (this.sections[index]?.linear !== 'no') return index
     }
-    async #turnPage(dir, distance) {
+    async #turnPage(dir, distance, curlCommit = false) {
         if (this.#locked) return
         this.#locked = true
-        const prev = dir === -1
-        const shouldGo = await (prev ? this.#scrollPrev(distance) : this.#scrollNext(distance))
-        if (shouldGo) await this.#goTo({
-            index: this.#adjacentIndex(dir),
-            anchor: prev ? () => 1 : () => 0,
-        })
-        if (shouldGo || !this.hasAttribute('animated')) await wait(100)
-        this.#locked = false
+        try {
+            const prev = dir === -1
+            const shouldGo = await (prev ? this.#scrollPrev(distance) : this.#scrollNext(distance))
+            if (shouldGo) await this.#goTo({
+                index: this.#adjacentIndex(dir), anchor: prev ? () => 1 : () => 0,
+            })
+            if (!curlCommit && (shouldGo || !this.hasAttribute('animated'))) await wait(100)
+        } finally { this.#locked = false }
     }
     async prev(distance) {
+        if (distance == null && this.pageCurlEnabled) {
+            if (await this.#curl.turn(-1)) return
+            if (this.#curl.active) return
+        }
         if (this.#mode === 'cont') return await this.#contTurn(-1, distance)
         return await this.#turnPage(-1, distance)
     }
     async next(distance) {
+        if (distance == null && this.pageCurlEnabled) {
+            if (await this.#curl.turn(1)) return
+            if (this.#curl.active) return
+        }
         if (this.#mode === 'cont') return await this.#contTurn(1, distance)
         return await this.#turnPage(1, distance)
+    }
+    get pageCurlEnabled() {
+        return this.hasAttribute('page-curl') && !this.scrolled && !this.#vertical && !this.#rtl
+            && !!this.#view?.document?.body && this.#curl?.supported !== false
+    }
+    get pageCurlAnimating() { return !!this.#curl?.active }
+    cancelPageCurl() { this.#curl?.cancel(); this.#curl?.invalidate() }
+    get pageCurlState() { return this.#curl?.state }
+    get pageCurlCanvas() { return this.#curl?.canvas }
+    async #captureCurlPages(dir) {
+        const doc = this.#view?.document
+        if (!doc?.body) throw new Error('Page is not ready')
+        const visible = offset => getVisibleRange(doc, this.start + offset - this.size, this.end + offset - this.size, this.#getRectMapper())
+        const front = capturePage(doc, this, 0, [...(this.heads ?? []), ...(this.feet ?? [])], visible(0))
+        if (dir < 0 ? this.atStart : this.atEnd) return { front, under: front }
+        const targetPage = this.page + dir
+        if (targetPage >= 1 && targetPage <= this.pages - 2)
+            return { front, under: capturePage(doc, this, dir * this.size, [], visible(dir * this.size)) }
+        const index = this.#adjacentIndex(dir)
+        if (index == null) return { front, under: front }
+        // A disposable paginator renders the adjacent chapter without relocating the live reader.
+        const preview = document.createElement('foliate-paginator')
+        const box = this.getBoundingClientRect()
+        Object.assign(preview.style, { position: 'fixed', left: '-30000px', top: '0',
+            width: box.width + 'px', height: box.height + 'px', opacity: '0', pointerEvents: 'none' })
+        for (const name of this.getAttributeNames())
+            if (!['page-curl', 'animated', 'id', 'style', 'continuous'].includes(name))
+                preview.setAttribute(name, this.getAttribute(name))
+        const sections = this.sections.map(section => {
+            const copy = Object.create(section)
+            copy.load = (...args) => section.load(...args)
+            copy.unload = () => {} // the live book owns its resource lifetimes
+            return copy
+        })
+        let deadline
+        try {
+            document.body.append(preview)
+            preview.open({ dir: this.bookDir, sections })
+            preview.setStyles(this.#styles)
+            await Promise.race([
+                preview.goTo({ index, anchor: dir < 0 ? 1 : 0 }),
+                new Promise((_, reject) => { deadline = setTimeout(() => reject(new Error('Preview timed out')), 5000) }),
+            ])
+            const target = preview.getContents()[0]?.doc
+            if (!target?.body) throw new Error('Preview is unavailable')
+            return { front, under: capturePage(target, preview, 0, [], preview.#getVisibleRange()) }
+        } finally { clearTimeout(deadline); try { preview.destroy() } finally { preview.remove() } }
     }
     prevSection() {
         return this.goTo({ index: this.#adjacentIndex(-1) })
@@ -1665,6 +1763,7 @@ export class Paginator extends HTMLElement {
         this.#view.document.defaultView.focus()
     }
     destroy() {
+        this.#curl?.destroy()
         this.#observer.unobserve(this)
         this.#observer.disconnect() // LightRead: it observes #container, not `this`
         clearTimeout(this.#driftRelocTimer)

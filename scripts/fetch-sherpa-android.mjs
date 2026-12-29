@@ -3,7 +3,7 @@
 // Rust 的 sherpa-onnx-sys 只会给桌面平台下载预编译库; Android 由这里取上游 Release 里的
 // sherpa-onnx-v<版本>-android.tar.bz2, 只解出 arm64-v8a 的两个库 (C 接口 + onnxruntime):
 //   - 构建时经 SHERPA_ONNX_LIB_DIR 交给 sherpa-onnx-sys 链接 (features = ["shared"]);
-//   - npm run android:build 再把它们放进 APK 的 jniLibs, 与 liblightread_lib.so 一起加载。
+//   - npm run android:build 再把它们放进 APK 的 jniLibs, 与 libbookisland_lib.so 一起加载。
 // 版本必须与 Cargo.lock 里的 sherpa-onnx 一致 (C 接口随版本变); 压缩包与两个库都按固定的 SHA-256 校验。
 // 两个库都按 16KB 页对齐、不带调试段、不依赖 libc++_shared.so (2026-11-14 核对)。
 //

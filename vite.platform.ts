@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 /** A native desktop target always wins over a preview override. Never infer UI from window size. */
 export function uiTarget(env: Record<string, string | undefined>): 'desktop' | 'mobile' {
   if (env.TAURI_ENV_PLATFORM) return ['android', 'ios'].includes(env.TAURI_ENV_PLATFORM) ? 'mobile' : 'desktop'
-  return env.LIGHTREAD_UI === 'mobile' ? 'mobile' : 'desktop'
+  return env.BOOKISLAND_UI === 'mobile' ? 'mobile' : 'desktop'
 }
 
 export function mobileUi(root = fileURLToPath(new URL('.', import.meta.url))): Plugin {
@@ -15,7 +15,7 @@ export function mobileUi(root = fileURLToPath(new URL('.', import.meta.url))): P
   const moduleId = (file: string) => file.replaceAll('\\', '/')
   const overrides = new Map(entries.map(file => [moduleId(resolve(src, file)), moduleId(resolve(src, 'mobile', file))]))
   return {
-    name: 'lightread:mobile-ui',
+    name: 'bookisland:mobile-ui',
     enforce: 'pre',
     resolveId(source, importer) {
       const [id, query] = source.split('?')
@@ -43,7 +43,7 @@ export function mobileUi(root = fileURLToPath(new URL('.', import.meta.url))): P
  *  native build, desktop and App alike, so its license texts go into every bundle. */
 export function nativeLicenses(root = fileURLToPath(new URL('.', import.meta.url)), { desktopFonts = false } = {}): Plugin {
   return {
-    name: 'lightread:native-licenses',
+    name: 'bookisland:native-licenses',
     apply: 'build',
     generateBundle() {
       for (const name of ['edge-tts-LICENSE.txt', 'edge-tts-COPYING.txt']) {

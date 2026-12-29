@@ -83,11 +83,8 @@ use tauri::{AppHandle, Emitter, Manager};
 const MODEL_DIR: &str = "tts-models/kokoro-multi-lang-v1_1";
 const MODEL_URL: &str =
     "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_1.tar.bz2";
-/// 国内镜像 (GitCode 上 yzfly/LightRead 的 tts-models release, 由发版工作流从 GitHub 原样复制);
-/// 内容与 GitHub 完全一致, 同样按 SHA256 校验, 被替换的文件装不上
-const MODEL_MIRROR_URLS: &[&str] = &[
-    "https://gitcode.com/langgpt/LightRead/releases/download/tts-models/kokoro-multi-lang-v1_1.tar.bz2",
-];
+// Use the model publisher directly; no original-project mirror.
+const MODEL_MIRROR_URLS: &[&str] = &[];
 
 /// GitHub release 资产公布的摘要与大小 (2026-10-05 经 GitHub API 核对)
 const MODEL_SHA256: &str = "a3f4c73d043860e3fd2e5b06f36795eb81de0fc8e8de6df703245edddd87dbad";
@@ -619,7 +616,7 @@ async fn run_engine_task<T: Send + 'static>(
 ) -> Result<T, String> {
     let (tx, rx) = tokio::sync::oneshot::channel();
     std::thread::Builder::new()
-        .name("lightread-tts".into())
+        .name("bookisland-tts".into())
         .stack_size(8 << 20)
         .spawn(move || {
             let _ = tx.send(std::panic::catch_unwind(std::panic::AssertUnwindSafe(task)));
@@ -682,7 +679,7 @@ mod tests {
 
     #[test]
     fn crash_marker_blocks_engine_until_cleared() {
-        let dir = std::env::temp_dir().join(format!("lightread-crash-guard-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("bookisland-crash-guard-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let root = dir.join("kokoro-multi-lang-v1_1");
@@ -718,7 +715,7 @@ mod tests {
 
     #[test]
     fn rule_fsts_only_list_files_that_exist() {
-        let root = std::env::temp_dir().join(format!("lightread-rule-fsts-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("bookisland-rule-fsts-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         // 旧版/残缺安装: 一个都没有 → 不设置, 引擎照旧初始化
@@ -753,7 +750,7 @@ mod tests {
 
     #[test]
     fn warmup_without_model_reports_not_installed() {
-        let root = std::env::temp_dir().join("lightread-no-kokoro-model");
+        let root = std::env::temp_dir().join("bookisland-no-kokoro-model");
         let err = with_engine(&root, DEFAULT_SID, |_| Ok(())).unwrap_err();
         assert_eq!(err, "离线语音包未安装");
     }
@@ -793,7 +790,7 @@ mod download_live {
     #[tokio::test(flavor = "current_thread")]
     #[ignore]
     async fn falls_back_to_direct_and_verifies() {
-        let dir = std::env::temp_dir().join("lightread-kokoro-dl-test");
+        let dir = std::env::temp_dir().join("bookisland-kokoro-dl-test");
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("pack.tar.bz2");
         let mut errors = Vec::new();
@@ -816,7 +813,7 @@ mod download_live {
     #[ignore]
     async fn installs_into_unicode_dir_and_synthesizes() {
         use super::desktop::{install_archive, synthesize_for_test, Route};
-        let dir = std::env::temp_dir().join("轻阅 测试").join("tts-models");
+        let dir = std::env::temp_dir().join("书屿 测试").join("tts-models");
         let _ = std::fs::remove_dir_all(dir.parent().unwrap());
         std::fs::create_dir_all(&dir).unwrap();
         let archive = dir.join("kokoro-download.tar.bz2");
@@ -834,13 +831,13 @@ mod download_live {
 
     /// 重新生成本机语音 (Qwen3-TTS) 的参考音色 src-tauri/resources/voices/*.wav:
     /// 用 Kokoro 的两个推荐音色各读一句话 (Kokoro 模型 Apache-2.0, 合成的音频可随应用分发)。
-    /// LIGHTREAD_REF_VOICE_OUT=<输出目录> cargo test local_tts::download_live::makes_reference_voices -- --ignored
+    /// BOOKISLAND_REF_VOICE_OUT=<输出目录> cargo test local_tts::download_live::makes_reference_voices -- --ignored
     #[tokio::test(flavor = "current_thread")]
     #[ignore]
     async fn makes_reference_voices() {
         use super::desktop::{install_archive, synthesize_voice_for_test, Route};
-        let out = std::path::PathBuf::from(std::env::var("LIGHTREAD_REF_VOICE_OUT").expect("LIGHTREAD_REF_VOICE_OUT"));
-        let dir = std::env::temp_dir().join("lightread-ref-voices").join("tts-models");
+        let out = std::path::PathBuf::from(std::env::var("BOOKISLAND_REF_VOICE_OUT").expect("BOOKISLAND_REF_VOICE_OUT"));
+        let dir = std::env::temp_dir().join("bookisland-ref-voices").join("tts-models");
         std::fs::create_dir_all(&dir).unwrap();
         let root = dir.join("kokoro-multi-lang-v1_1");
         if !root.join("model.onnx").exists() {
@@ -864,7 +861,7 @@ mod download_live {
     #[ignore]
     async fn resumes_after_interruption() {
         use super::desktop::Route;
-        let dir = std::env::temp_dir().join("lightread-kokoro-resume-test");
+        let dir = std::env::temp_dir().join("bookisland-kokoro-resume-test");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("pack.tar.bz2");

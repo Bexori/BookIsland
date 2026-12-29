@@ -1,8 +1,10 @@
+import { listeningLog } from '../listeningLog'
 /**
  * 同步对外接口 (设置页 / App 壳调用). 实现在 engine.ts.
  * 导出签名是 UI 依赖的契约, 不要改.
  */
 import { reactive } from 'vue'
+import { backupActivity } from '../backupActivity.ts'
 import type { SyncRemote, SyncResult } from './types'
 import { BookFileError, isUnreachableError } from './types.ts'
 import { downloadCloudBook, runSync } from './engine.ts'
@@ -19,7 +21,7 @@ import { useLibrary } from '../../stores/library'
 import { t } from '../../i18n'
 import { errorText } from '../errorText.ts'
 
-const STATE_KEY = 'lightread-sync-state'
+const STATE_KEY = 'bookisland-sync-state'
 
 function loadLastSyncAt(): number {
   try {
@@ -56,7 +58,7 @@ export function webdavSyncConfigured(): boolean {
   return !!s.webdavUrl.trim() && (!s.webdavUser.trim() || !!s.webdavPass)
 }
 
-/** 有可用的同步目标 (已登录轻阅账号或已填写 WebDAV) */
+/** 有可用的同步目标 (已登录书屿账号或已填写 WebDAV) */
 export function syncConfigured(): boolean {
   return isLoggedIn() || webdavSyncConfigured()
 }
@@ -107,7 +109,7 @@ function webdavTarget(): SyncTarget | null {
 }
 
 /**
- * 本次要同步的远端, 按顺序: 先轻阅账号, 再 WebDAV (都配置时依次各跑一次, 共用本机基线).
+ * 本次要同步的远端, 按顺序: 先书屿账号, 再 WebDAV (都配置时依次各跑一次, 共用本机基线).
  * WebDAV 在账号同步之后才判断: 新设备登录账号后, 设置同步可能刚带来 WebDAV 配置, 同一次同步里就能用上.
  */
 const syncTargetSteps: Array<() => SyncTarget | null> = [accountTarget, webdavTarget]
@@ -124,6 +126,7 @@ function settingsPort() {
  * 已登录账号与已填 WebDAV 时依次同步两者; 一个失败仍会尝试另一个, 最后抛出第一个错误.
  */
 export async function syncNow(): Promise<SyncResult> {
+  if(backupActivity.kind)throw new Error(t('cloudBackup.operationBusy'))
   if (inflight) return inflight
   inflight = trackSync((async () => {
     syncState.running = true
@@ -153,6 +156,7 @@ export async function syncNow(): Promise<SyncResult> {
             onProgress: msg => { syncState.message = msg },
             deleteBook: id => library.removeBook(id),
             readingLog: readingLogSyncPort(),
+            listeningLog,
             settings: settingsPort(),
           })
           result = combineResults(result, r)
@@ -239,6 +243,7 @@ let autoTimer: ReturnType<typeof setTimeout> | null = null
 
 /** 自动同步请求 (开启自动同步且已配置时才执行; 防抖, 错误只写 syncState 不抛出) */
 export function requestAutoSync(reason: string): void {
+  if(backupActivity.kind)return
   try {
     if (!useSettings().webdavSyncAuto || !syncConfigured()) return
   } catch {

@@ -1,15 +1,15 @@
 [package]
-name = "lightread"
-version = "0.1.1"
-description = "LightRead 轻阅 — 开源本地阅读器"
-authors = ["云中江树"]
+name = "bookisland"
+version = "0.1.2"
+description = "BookIsland 书屿 — 开源本地阅读器"
+authors = ["Bexori"]
 license = "AGPL-3.0-or-later"
-repository = ""
+repository = "https://github.com/Bexori/BookIsland"
 edition = "2021"
 rust-version = "1.87.0"
 
 [lib]
-name = "lightread_lib"
+name = "bookisland_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [features]
@@ -24,6 +24,9 @@ local-llm-vulkan = ["local-llm", "llama-cpp-2/vulkan"]
 tauri-build = { version = "2.6.3", features = [] }
 
 [dependencies]
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
 serde_json = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 log = "0.4"
@@ -53,7 +56,7 @@ regex = "1"
 roxmltree = "0.20"
 uuid = { version = "1.20.0", features = ["v4"] }
 libc = "0.2"
-tokio = { version = "1.52.3", features = ["macros", "rt", "sync", "time", "fs"] }
+tokio = { version = "1.52.3", features = ["macros", "rt", "sync", "time", "fs", "net", "io-util"] }
 rusqlite = { version = "0.31", features = ["bundled"] }
 fontdb = "0.23"
 
@@ -100,7 +103,7 @@ llama-cpp-sys-2 = { version = "=0.1.161", default-features = false, features = [
 
 # iOS 原生壳 (Swift), 与 Android 的 MainActivity.kt 对应
 [target.'cfg(target_os = "ios")'.dependencies]
-tauri-plugin-lightread-shell = { path = "plugins/ios-shell" }
+tauri-plugin-bookisland-shell = { path = "plugins/ios-shell" }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Wdk_System_SystemServices"] }

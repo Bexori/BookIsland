@@ -17,7 +17,7 @@ try {
     const node = document.body.appendChild(document.createElement('div'))
     try {
       Date.now = () => now
-      window.LightReadLifecycle = { isForeground: () => foreground }
+      window.BookIslandLifecycle = { isForeground: () => foreground }
       window.setInterval = (fn, ms, ...args) => {
         if (ms === 15000) { tick = fn; return 0 }
         return original.interval(fn, ms, ...args)
@@ -40,7 +40,7 @@ try {
       app?.unmount()
       Date.now = original.now; window.setInterval = original.interval
       library.addReadingTime = original.add
-      delete window.LightReadLifecycle
+      delete window.BookIslandLifecycle
       node.remove()
     }
   })

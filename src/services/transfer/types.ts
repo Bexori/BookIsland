@@ -1,6 +1,6 @@
 /**
  * 互传 (设备间发送文字 / 链接 / 文件) 的通道接口. 设计见 docs/device-transfer.md.
- * 与同步的 SyncRemote 一样只换传输层: 轻阅账号 / WebDAV / 临时取件码, 界面只有一套.
+ * 与同步的 SyncRemote 一样只换传输层: 书屿账号 / WebDAV / 临时取件码, 界面只有一套.
  * 本模块不依赖 vue / pinia, 可在 node 里测试.
  */
 

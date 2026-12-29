@@ -1,7 +1,7 @@
 /**
  * 翻页动画基准 (issue #30: 安卓翻页模式翻页卡顿)。App 界面, 手机视口, 主线程降速, 逐次记录每次翻页的帧。
  *
- *   LIGHTREAD_UI=mobile npx vite build && npx vite preview --port 4190 --strictPort &
+ *   BOOKISLAND_UI=mobile npx vite build && npx vite preview --port 4190 --strictPort &
  *   E2E_BASE=http://localhost:4190 node scripts/perf-page-turn.mjs
  *
  * 环境变量:
@@ -122,7 +122,7 @@ async function openBook(page, book) {
 
 /** 工具栏开着时单击只收起工具栏: 先收起, 翻页都在沉浸状态下量 */
 async function hideBars(page, cdp, viewport) {
-  await page.evaluate(() => localStorage.setItem('lightread.oneHandTip', '1'))
+  await page.evaluate(() => localStorage.setItem('bookisland.oneHandTip', '1'))
   for (let i = 0; i < 3 && await page.locator('.reader.bars-on').count(); i++) {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: viewport.width / 2, y: viewport.height / 2, id: 1 }] })
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })

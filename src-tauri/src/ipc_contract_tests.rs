@@ -70,7 +70,7 @@ fn sha(b: &[u8]) -> String {
 fn library(dir: &Path, book: &[u8]) {
   std::fs::create_dir_all(dir.join("books")).unwrap();
   std::fs::create_dir_all(dir.join("covers")).unwrap();
-  std::fs::write(dir.join("lightread.db"), b"sqlite").unwrap();
+  std::fs::write(dir.join("bookisland.db"), b"sqlite").unwrap();
   std::fs::write(dir.join("books/b1.epub"), book).unwrap();
   std::fs::write(dir.join("covers/b1.jpg"), b"jpeg-bytes").unwrap();
 }
@@ -155,7 +155,7 @@ fn backup_export_import_migrate_and_rename_roundtrip() {
   })));
   assert_eq!(bytes, json!(6 + book.len() + 10));
   assert_eq!(std::fs::read(moved.join("books/b1.epub")).unwrap(), book);
-  assert_eq!(std::fs::read(moved.join("lightread.db")).unwrap(), b"sqlite");
+  assert_eq!(std::fs::read(moved.join("bookisland.db")).unwrap(), b"sqlite");
   assert!(call(&w, "library_migrate", json!({ "fromRoot": root, "toRoot": "relative/path", "onProgress": CHANNEL })).is_err());
 
   std::fs::remove_dir_all(&base).unwrap();

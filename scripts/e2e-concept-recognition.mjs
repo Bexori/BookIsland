@@ -11,7 +11,7 @@ try {
       if (mode === 'fallback') await context.route('**/keyWords.worker-*.js', r => r.abort())
       if (mode === 'missing-asset') await context.route('**/concepts-*.json', r => r.fulfill({ status: 503, body: '' }))
       await context.addInitScript(() => {
-        localStorage.setItem('lightread-settings', JSON.stringify({ version: 14, language: 'zh',
+        localStorage.setItem('bookisland-settings', JSON.stringify({ version: 14, language: 'zh',
           dianjing: { level: 'basic', density: 'normal' },
           readingMode: { wordGuide: { enabled: true, mark: 'keywords' } } }))
       })

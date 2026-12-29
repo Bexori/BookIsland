@@ -124,7 +124,7 @@ async function handleSidebarUpdate() {
     updateBusy.value = true
     updateProgress.value = null
     try {
-      const encodedName = download.url.split('?')[0].split('/').pop() ?? 'LightRead-installer'
+      const encodedName = download.url.split('?')[0].split('/').pop() ?? 'BookIsland-installer'
       const fileName = decodeURIComponent(encodedName)
       downloadedInstaller.value = await downloadInstaller(download.url, fileName, progress => {
         updateProgress.value = progress.fraction
@@ -205,7 +205,7 @@ const allNavs = [
   { path: '/transfer', labelKey: 'nav.transfer', desktopOnly: true },
 ]
 // 互传关闭时隐藏入口 (连同未读角标)
-const navs = computed(() => allNavs.filter(n => n.path !== '/transfer' || settings.features.transfer))
+const navs = computed(() => allNavs.filter(n => (n.path !== '/transfer' || settings.features.transfer) && (n.path !== '/papers' || settings.features.papers)))
 
 // 设置固定在侧栏左下角, 保持主导航干净
 const settingsNav = { path: '/settings', labelKey: 'nav.settings' }
@@ -286,7 +286,7 @@ const settingsNav = { path: '/settings', labelKey: 'nav.settings' }
       </aside>
       <main ref="mainEl" class="main">
         <router-view v-slot="{ Component, route: matchedRoute }">
-          <ReaderRouteHost :component="Component" :path="matchedRoute.fullPath" :book-id="matchedRoute.path.startsWith('/read/') ? String(matchedRoute.params.id) : ''" />
+          <ReaderRouteHost :component="Component" :path="matchedRoute.path === '/settings' ? matchedRoute.path : matchedRoute.fullPath" :book-id="matchedRoute.path.startsWith('/read/') ? String(matchedRoute.params.id) : ''" />
         </router-view>
         <div v-if="listenSession.state !== 'stopped' && !immersive" class="global-listen">
           <ListenCapsule variant="bar" :playing="listenSession.state === 'playing' || listenSession.state === 'buffering'"
@@ -297,7 +297,7 @@ const settingsNav = { path: '/settings', labelKey: 'nav.settings' }
       <BabeldocTaskStatus />
       <LibraryUploadStatus />
       <ToastHost />
-      <ConfirmHost />
+      <ConfirmHost desktop />
       <BookDownloadHost />
     </div>
   </div>

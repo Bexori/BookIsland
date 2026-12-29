@@ -98,6 +98,34 @@ class PlaybackError extends Error {
 }
 
 export class ListenPlayer {
+  private counted = new WeakMap<object, number>()
+  private listened = 0
+  private speechStartedAt: number | null = null
+  private speechPausedAudible = false
+  private measureListening() {
+    if (this.ctx) for (const clip of this.clips) {
+      const elapsed = Math.max(0, Math.min(this.ctx.currentTime, clip.end) - clip.start)
+      const previous = this.counted.get(clip) ?? 0
+      this.listened += Math.max(0, elapsed - previous)
+      this.counted.set(clip, elapsed)
+    }
+    if (this.element) {
+      const elapsed = Math.max(0, this.element.currentTime)
+      const previous = this.counted.get(this.element) ?? 0
+      this.listened += Math.max(0, elapsed - previous) / (this.element.playbackRate || 1)
+      this.counted.set(this.element, elapsed)
+    }
+    if (this.speechStartedAt !== null) {
+      const now = performance.now()
+      this.listened += Math.max(0, now - this.speechStartedAt) / 1000
+      this.speechStartedAt = now
+    }
+  }
+  takeListeningSeconds(): number {
+    this.measureListening()
+    const seconds = this.listened; this.listened = 0; return seconds
+  }
+
   private cb: ListenCallbacks
   private active = false
   private paused = false
@@ -162,6 +190,8 @@ export class ListenPlayer {
 
   pause(): void {
     if (!this.active || this.paused) return
+    this.speechPausedAudible = this.speechStartedAt !== null
+    this.measureListening(); this.speechStartedAt = null
     this.paused = true
     this.ctx?.suspend().catch(() => {})
     this.element?.pause()
@@ -175,7 +205,7 @@ export class ListenPlayer {
     this.paused = false
     this.ctx?.resume().catch(() => {})
     this.element?.play().catch(() => {})
-    if (this.systemActive) speechSynthesis.resume()
+    if (this.systemActive) { speechSynthesis.resume(); if (this.speechPausedAudible) this.speechStartedAt = performance.now() }
     this.ticker.tick()
     this.refresh()
   }
@@ -279,6 +309,7 @@ export class ListenPlayer {
    * 部分 WebView 不允许那时再 resume。
    */
   private halt(release = false) {
+    this.measureListening(); this.speechStartedAt = null
     this.session++
     this.restoreVolume()
     this.active = false
@@ -517,6 +548,7 @@ export class ListenPlayer {
     if (ctx.state === 'suspended' && !this.paused) ctx.resume().catch(() => {})
     const clip: Clip = { id: ++this.clipSeq, start: at, end: at + buffer.duration, chunk, src, gain, prev }
     src.onended = () => {
+      this.measureListening()
       this.disconnect(clip)
       const i = this.clips.indexOf(clip)
       if (i >= 0) this.clips.splice(i, 1)
@@ -576,6 +608,7 @@ export class ListenPlayer {
         this.ticker.add(chunk.keys.map((key, i) => ({ at: offsets[i], key, clip: 0 })), clock)
       }
       const done = (error?: unknown) => {
+        this.measureListening()
         URL.revokeObjectURL(url)
         if (this.element === audio) this.element = null
         if (this.elementDone === finish) this.elementDone = null
@@ -645,6 +678,7 @@ export class ListenPlayer {
       const item: Pending = { s, u, started: false }
       const start = () => {
         if (item.started || !live()) return
+        this.speechStartedAt = this.paused ? null : performance.now()
         item.started = true
         this.setWaiting(false)
         this.cb.onSentenceStart(s.key)
@@ -652,15 +686,20 @@ export class ListenPlayer {
       u.onstart = start
       u.onend = () => {
         if (!live()) return
+        this.measureListening()
         start()
+        this.speechStartedAt = null
         errors = 0
         remove(item)
         // 换设置: 这一句读完就撤下浏览器里已排队的旧设置句子
         if (invalidated) cancelQueued()
         notify()
       }
+      u.onpause = () => { if (live() && item.started) { this.measureListening(); this.speechStartedAt = null } }
+      u.onresume = () => { if (live() && item.started && !this.paused) this.speechStartedAt = performance.now() }
       u.onerror = e => {
         if (!live()) return
+        if (item.started) { this.measureListening(); this.speechStartedAt = null }
         if (e.error !== 'canceled' && e.error !== 'interrupted') errors++
         remove(item)
         notify()

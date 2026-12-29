@@ -1,9 +1,11 @@
 /**
- * 轻阅账号 (可选, 用于多端同步). 接口见 docs/account-api.md.
+ * 书屿账号 (可选, 用于多端同步). 接口见 docs/account-api.md.
  * 导出签名是设置页依赖的契约, 不要改.
  * 请求走全局 fetch (服务端 CORS 为 `*`); 出错抛出已本地化的 Error (AccountApiError, 限流时带 retryAfter).
  */
 import { reactive } from 'vue'
+import { ACCOUNT_SERVICE_URL } from './onlineServices.ts'
+import { serviceUrl } from './servicePolicy.ts'
 import { t } from '../i18n/index.ts'
 import { accountRequest, isAccountUnauthorized, type AccountRequest } from './sync/accountRemote.ts'
 import { deviceName, waitForSync } from './sync/shared.ts'
@@ -14,9 +16,9 @@ export interface AccountInfo {
   createdAt: number
 }
 
-const STORAGE_KEY = 'lightread-account'
-const API_OVERRIDE_KEY = 'lightread-sync-api'
-const DEFAULT_API = 'https://sync.jiangshu.ai'
+const STORAGE_KEY = 'bookisland-account'
+const API_OVERRIDE_KEY = 'bookisland-sync-api'
+const DEFAULT_API = ACCOUNT_SERVICE_URL
 
 function parseAccount(v: unknown): AccountInfo | null {
   if (!v || typeof v !== 'object') return null
@@ -36,7 +38,7 @@ function loadState(): { token: string; account: AccountInfo | null } {
   return { token: '', account: null }
 }
 
-/** 登录状态; 持久化在 localStorage `lightread-account` */
+/** 登录状态; 持久化在 localStorage `bookisland-account` */
 export const accountState = reactive(loadState())
 
 function persist() {
@@ -60,23 +62,24 @@ export function clearLocalLogin(token?: string): void {
   persist()
 }
 
-/** 同步服务地址 (VITE_SYNC_API / localStorage `lightread-sync-api` 可覆盖) */
+/** 同步服务地址 (VITE_SYNC_API / localStorage `bookisland-sync-api` 可覆盖) */
 export function accountApiBase(): string {
   let override = ''
   try {
     override = localStorage.getItem(API_OVERRIDE_KEY)?.trim() ?? ''
   } catch { /* 存储不可用 */ }
-  const env = (import.meta as { env?: Record<string, unknown> }).env?.VITE_SYNC_API
+  const env = (import.meta as { env?: Record<string, unknown> }).env?.VITE_BOOKISLAND_ACCOUNT_URL
   const fromEnv = typeof env === 'string' ? env.trim() : ''
-  return (override || fromEnv || DEFAULT_API).replace(/\/+$/, '')
+  return serviceUrl(override || fromEnv || DEFAULT_API)
 }
 
 export function isLoggedIn(): boolean {
-  return !!accountState.token && !!accountState.account
+  return !!accountApiBase() && !!accountState.token && !!accountState.account
 }
 
 /** 请求账号接口; 带 token 的请求遇到 401 时清除本地登录 */
 async function api<T>(req: Omit<AccountRequest, 'translate'>): Promise<T | null> {
+  if (!accountApiBase()) throw new Error(t('services.unavailable'))
   try {
     return await accountRequest<T>(accountApiBase(), { ...req, translate: t })
   } catch (err) {

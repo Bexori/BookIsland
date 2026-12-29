@@ -1,10 +1,10 @@
 /**
- * 重排包与已渲染图表的本机缓存: 独立的 IndexedDB `lightread-derived` (网页与 Tauri webview 都可用).
+ * 重排包与已渲染图表的本机缓存: 独立的 IndexedDB `bookisland-derived` (网页与 Tauri webview 都可用).
  * 内容都能从 PDF 重新生成, 不同步、不进备份; 只留最近用过的几本, 删书时一并清掉.
  */
 import type { ReflowPackage } from './convert.ts'
 
-const DB_NAME = 'lightread-derived'
+const DB_NAME = 'bookisland-derived'
 const PACKAGES = 'reflow'
 const FIGURES = 'reflowFigures'
 /** 保留最近用过的重排包数 */

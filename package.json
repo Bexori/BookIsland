@@ -1,7 +1,7 @@
 {
-  "name": "lightread",
+  "name": "bookisland",
   "private": true,
-  "version": "0.1.1",
+  "version": "0.1.2",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -119,7 +119,23 @@
     "version:app": "node scripts/bookisland-version.mjs app",
     "release:prepare": "node scripts/prepare-release.mjs",
     "release:verify": "node scripts/verify-release-assets.mjs",
-    "test:release-process": "node --experimental-strip-types --test scripts/test-release-process.mjs"
+    "test:release-process": "node --experimental-strip-types --test scripts/test-release-process.mjs",
+    "test:windows-upgrade": "node --test scripts/test-windows-upgrade.mjs",
+    "test:independent-identity": "node --test scripts/test-independent-identity.mjs",
+    "test:migration": "node --experimental-strip-types --test scripts/test-migration-data.mjs",
+    "e2e:migration": "node scripts/e2e-migration.mjs",
+    "test:cloud-backup": "node --experimental-strip-types --test scripts/test-cloud-backup.mjs",
+    "e2e:cloud-backup": "node scripts/e2e-cloud-backup.mjs",
+    "e2e:reader-resource": "node scripts/e2e-reader-resource.mjs",
+    "e2e:reader-restore": "node scripts/e2e-reader-restore.mjs",
+    "test:page-curl": "node --experimental-strip-types --test scripts/test-page-curl.mjs",
+    "e2e:page-curl": "node scripts/e2e-page-curl.mjs",
+    "e2e:mobile-page-turn": "node scripts/e2e-mobile-page-turn.mjs",
+    "test:listening-time": "node --experimental-strip-types --test scripts/test-listening-time.mjs scripts/test-independent-listening.mjs scripts/test-listen-media-lifetime.mjs",
+    "test:wifi-transfer": "node --experimental-strip-types --test scripts/test-wifi-controller.mjs",
+    "test:wifi-transfer:native": "cargo test --manifest-path scripts/wifi-native-tests/Cargo.toml --target-dir src-tauri/target/wifi-native-tests",
+    "e2e:wifi-listening": "cargo build --manifest-path scripts/wifi-native-tests/Cargo.toml --bin wifi-fixture --target-dir src-tauri/target/wifi-native-tests && node scripts/e2e-wifi-listening.mjs",
+    "e2e:listening-navigation": "node scripts/run-listening-navigation.mjs"
   },
   "dependencies": {
     "@embedpdf/pdfium": "^2.14.4",
@@ -143,7 +159,7 @@
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^1.44.0",
-    "@tauri-apps/cli": "^2.11.4",
+    "@tauri-apps/cli": "2.11.4",
     "@types/node": "^24.13.2",
     "@vitejs/plugin-vue": "^6.0.7",
     "@vue/tsconfig": "^0.9.1",
@@ -155,6 +171,11 @@
     "wrangler": "^4.110.0",
     "yaml": "2.9.0"
   },
-  "description": "LightRead 轻阅 — 开源本地阅读器",
-  "license": "AGPL-3.0-or-later"
+  "description": "书屿 — 开源阅读与听书工具",
+  "license": "AGPL-3.0-or-later",
+  "author": "Bexori",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Bexori/BookIsland.git"
+  }
 }

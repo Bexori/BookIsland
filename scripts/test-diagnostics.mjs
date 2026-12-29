@@ -53,7 +53,7 @@ test('feedback link carries version only and bundle name is stable', () => {
   assert.equal(url.searchParams.get('template'), 'bug-report.yml')
   assert.equal(url.searchParams.get('version'), '2.7.1 · Windows App · WebView 156')
   assert.ok(!url.href.includes('secret-ua'))
-  assert.equal(bundleName('2.7.1', new Date('2026-11-06T01:02:03Z')), 'lightread-diagnostics-2.7.1-20261106-010203.zip')
+  assert.equal(bundleName('2.7.1', new Date('2026-11-06T01:02:03Z')), 'bookisland-diagnostics-2.7.1-20261106-010203.zip')
 })
 
 test('isWasmCrash recognizes engine crashes only', () => {

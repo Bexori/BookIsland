@@ -4,7 +4,7 @@ declare const __APP_VERSION__: string
 declare const __APP_PLATFORM__: string
 /** Tauri 目标架构，网页构建为空。 */
 declare const __APP_ARCH__: string
-/** 模拟器验收遥控端地址 (LIGHTREAD_E2E_DRIVER); 正式构建为空串 */
+/** 模拟器验收遥控端地址 (BOOKISLAND_E2E_DRIVER); 正式构建为空串 */
 declare const __E2E_DRIVER__: string
 
 // foliate-js 无类型定义, 按需声明
@@ -61,7 +61,8 @@ declare module 'foliate-js/progress.js' {
 declare module 'foliate-js/epubcfi.js' {
   export function joinIndir(base: string, part: string): string
   export function fromRange(range: Range): string
-  export const fake: { fromIndex(index: number): string }
+  export const fake: { fromIndex(index: number): string; toIndex(parts: unknown): number }
+  export function toRange(doc: Document, parts: unknown): Range
   export function compare(a: string | unknown, b: string | unknown): number
   export function parse(cfi: string): unknown
   export function collapse(cfi: string, toEnd?: boolean): string

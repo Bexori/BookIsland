@@ -12,7 +12,7 @@ const manifest = JSON.parse(await readFile(new URL('sources.json', root), 'utf8'
 const cache = join(homedir(), '.cache/lightread/terminology')
 await mkdir(cache, { recursive: true })
 const packs = catalog.domains.map(d => ({
-  id: `core-${d.id}`, domains: [d.id], source: 'lightread-editorial', role: 'term',
+  id: `core-${d.id}`, domains: [d.id], source: 'bookisland-editorial', role: 'term',
   entries: [...new Set(d.anchors)].map(w => [w, null]),
 }))
 for (const p of catalog.supplements) packs.push({

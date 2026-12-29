@@ -101,8 +101,8 @@ test('书籍文件下载方式 (issue #31): 按设备; 新安装默认打开时�
 })
 
 test('可选功能 (书单推荐 / 互传) 默认关闭, 作为使用偏好随同步', () => {
-  assert.deepEqual(settingsDefaults().features, { recommendedBooklists: false, transfer: false })
-  assert.deepEqual(SETTINGS_SYNC_SPEC.features, { recommendedBooklists: 'sync', transfer: 'sync' })
+  assert.deepEqual(settingsDefaults().features, { papers: false, recommendedBooklists: false, transfer: false })
+  assert.deepEqual(SETTINGS_SYNC_SPEC.features, { papers: 'sync', recommendedBooklists: 'sync', transfer: 'sync' })
 })
 
 test('分栏默认自动, 旧自动双栏迁移, 手动选择持久化与同步', () => {

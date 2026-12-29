@@ -47,6 +47,13 @@ jobs:
           'LIBCLANG_PATH=C:\Program Files\LLVM\bin' >> $env:GITHUB_ENV
           'C:\Program Files\LLVM\bin' >> $env:GITHUB_PATH
           cmake --version
+      - name: Test Windows upgrade directory handling
+        shell: pwsh
+        run: |
+          $compiler = 'C:\Program Files (x86)\NSIS\makensis.exe'
+          if (-not (Test-Path $compiler)) { choco install nsis --yes --no-progress }
+          $env:MAKENSIS = $compiler
+          npm run test:windows-upgrade
       - name: Build Windows x64 installer
         shell: pwsh
         run: npm run tauri -- build --bundles nsis

@@ -15,7 +15,7 @@ export type BabeldocTargetLanguageCode = typeof BABELDOC_TARGET_LANGUAGES[number
 export type BabeldocTargetLanguage = typeof BABELDOC_TARGET_LANGUAGES[number]
 
 export const DEFAULT_BABELDOC_TARGET_LANGUAGE = BABELDOC_TARGET_LANGUAGES[0]
-const TARGET_LANGUAGE_STORAGE_KEY = 'lightread-babeldoc-target-language'
+const TARGET_LANGUAGE_STORAGE_KEY = 'bookisland-babeldoc-target-language'
 
 export function resolveBabeldocTargetLanguage(value: unknown): BabeldocTargetLanguage {
   return BABELDOC_TARGET_LANGUAGES.find(language => language.code === value)

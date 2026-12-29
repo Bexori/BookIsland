@@ -1,3 +1,5 @@
+import { listeningLog } from './listeningLog'
+import { drainProgressWrites, forgetProgressJournal } from './progressRecovery'
 /**
  * LightRead 藏书交换包。
  *
@@ -17,11 +19,21 @@ import {
   type CatalogSourceRec,
   type NewBookMeta,
 } from '../storage'
-import { importReadingLogRows, listReadingLog, normalizeRow, rowKey, type ReadingLogRow } from './readingLog.ts'
+import { importReadingLogRows, listReadingLog, normalizeRow, type ReadingLogRow } from './readingLog.ts'
 import { t } from '../i18n'
+import { useSettings } from '../stores/settings'
+import { readSyncedSettings, writeSyncedSetting } from './sync/settingsSync.ts'
+import { loadListenBookmark, saveListenBookmark } from './readAloud'
+import { portableSettings, parseMigration, publicCatalogUrl, portableProvenance, useIncomingPosition, mergeMigrationReadingRows, type MigrationData, type ProgressPolicy } from './migrationData.ts'
+import { stopAllListenSessions } from './listenSession'
+import { createDexieSyncStore } from './sync/baseline.ts'
+
+const MIGRATION_PATH = 'bookisland-migration.json'
 
 const LEGACY_JSON_FORMAT = 'org.lightread.library'
 /** 每日阅读记录, 放在包根目录 (OKF 解析只看 .md, 不受影响); 旧包没有此文件 */
+const LISTENING_LOG_PATH = 'listening-log.json'
+const LISTENING_LOG_FORMAT = 'org.bookisland.listening-log'
 const READING_LOG_PATH = 'reading-log.json'
 const READING_LOG_FORMAT = 'org.lightread.reading-log'
 const LEGACY_JSON_VERSION = 2
@@ -45,7 +57,7 @@ interface CompatibilityManifest {
   format: typeof LEGACY_JSON_FORMAT
   version: typeof LEGACY_JSON_VERSION
   exportedAt: string
-  generator: { name: 'LightRead'; version: string }
+  generator: { name: 'BookIsland'; version: string }
   books: Array<BookMeta & {
     content: AssetDescriptor
     cover?: AssetDescriptor
@@ -310,7 +322,9 @@ function parseBookMeta(value: unknown, index: number): BookMeta {
     hasCover: Boolean(value.hasCover),
     readingSeconds: optionalNumber(value.readingSeconds),
     pinnedAt: optionalNumber(value.pinnedAt),
+    readingStatus: ['unread','reading','finished','auto'].includes(value.readingStatus as string) ? value.readingStatus as BookMeta['readingStatus'] : 'auto',
     kind: value.kind === 'paper' ? 'paper' : 'book',
+    noSync: value.noSync === true,
   }
 }
 
@@ -419,7 +433,7 @@ function parseManifest(raw: Uint8Array): RestorableManifest {
     }
   }
 
-  if (value.app === 'lightread' && value.version === 1) {
+  if (value.app === 'bookisland' && value.version === 1) {
     if (!Array.isArray(value.books)) archiveError('books 必须是数组')
     const books = value.books.map((item, index) => {
       const meta = parseBookMeta(item, index)
@@ -537,10 +551,12 @@ function parseOkfBundle(entries: Record<string, Uint8Array>): RestorableManifest
         source: optionalString(frontmatter.provenance),
         hasCover: Boolean(cover),
         readingSeconds: optionalNumber(reading.reading_seconds),
+        readingStatus: ['unread','reading','finished','auto'].includes(reading.reading_status as string) ? reading.reading_status as BookMeta['readingStatus'] : 'auto',
         pinnedAt: reading.pinned_at == null
           ? undefined
           : toTimestamp(reading.pinned_at, addedAt),
         kind: collection === 'papers' || typeLower.includes('paper') ? 'paper' : 'book',
+        noSync: frontmatter.no_sync === true,
       },
       content: {
         ...content,
@@ -635,9 +651,10 @@ function nativePacker(storage: Awaited<ReturnType<typeof getStorage>>, root: str
 }
 
 /** 导出藏书包 (网页 / App): 整包在内存里打好, 交给浏览器下载 */
-export async function exportBackup(onProgress?: (msg: string) => void): Promise<Blob> {
+export interface BackupExportOptions { excludePrivate?: boolean }
+export async function exportBackup(onProgress?: (msg: string) => void, options: BackupExportOptions = {}): Promise<Blob> {
   const storage = await getStorage()
-  const entries = await buildBackupEntries(storage, memoryPacker(storage), onProgress)
+  const entries = await buildBackupEntries(storage, memoryPacker(storage), onProgress, options)
   // 书籍文件通常已压缩，容器使用 store 模式，优先速度并避免无意义的重复压缩。
   const zipped = zipSync(entries as Record<string, Uint8Array>, { level: 0 })
   return new Blob([zipped.buffer as ArrayBuffer], {
@@ -649,10 +666,10 @@ export async function exportBackup(onProgress?: (msg: string) => void): Promise<
  * 桌面版导出藏书包到 `dest` (绝对路径): 清单在前端生成, 书和封面由原生层流式写进 ZIP,
  * 不受 WebView 内存限制 (src-tauri/src/backup_zip.rs)。包的内容与 exportBackup 相同。
  */
-export async function exportBackupToFile(dest: string, onProgress?: (msg: string) => void): Promise<void> {
+export async function exportBackupToFile(dest: string, onProgress?: (msg: string) => void, options: BackupExportOptions = {}): Promise<void> {
   const storage = await getStorage()
   const root = getLibraryRoot().replace(/\/+$/, '')
-  const entries = await buildBackupEntries(storage, nativePacker(storage, root), onProgress)
+  const entries = await buildBackupEntries(storage, nativePacker(storage, root), onProgress, options)
   const { invoke, Channel } = await import('@tauri-apps/api/core')
   const progress = new Channel<{ done: number; total: number }>()
   progress.onmessage = p => onProgress?.(t('backup.writing', { done: p.done, total: p.total }))
@@ -670,9 +687,13 @@ async function buildBackupEntries(
   storage: Awaited<ReturnType<typeof getStorage>>,
   packer: AssetPacker,
   onProgress?: (msg: string) => void,
+  options: BackupExportOptions = {},
 ): Promise<Record<string, PackedEntry>> {
   // 文件还在云端的书 (打开时下载) 不进包: 包里每本书都要有文件才能还原, 它们的记录仍在同步端
-  const books = (await storage.listBooks()).filter(book => !book.cloudHash)
+  const allBooks = await storage.listBooks()
+  const eligibleBooks = options.excludePrivate ? allBooks.filter(book => !book.noSync) : allBooks
+  const privateIds = new Set(options.excludePrivate ? allBooks.filter(book => book.noSync).map(book => book.id) : [])
+  const books = eligibleBooks.filter(book => !book.cloudHash).map(book=>({...book,source:portableProvenance(book.source),fileName:book.fileName.split(/[\\/]/).pop() || 'book'+contentSuffix(book.format)}))
   const entries: Record<string, PackedEntry> = {}
   const bookIndex: string[] = []
   const exportedAt = new Date().toISOString()
@@ -680,7 +701,7 @@ async function buildBackupEntries(
     format: LEGACY_JSON_FORMAT,
     version: LEGACY_JSON_VERSION,
     exportedAt,
-    generator: { name: 'LightRead', version: __APP_VERSION__ },
+    generator: { name: 'BookIsland', version: __APP_VERSION__ },
     books: [],
     annotations: [],
     sources: [],
@@ -723,6 +744,7 @@ async function buildBackupEntries(
       language: book.language,
       collection: book.kind === 'paper' ? 'papers' : 'books',
       provenance: book.source,
+      no_sync: book.noSync || undefined,
       file: assetToOkf(content, book.fileName, book.format),
       cover: cover ? assetToOkf(cover, 'cover.jpg') : undefined,
       reading_state: compactRecord({
@@ -731,6 +753,7 @@ async function buildBackupEntries(
         location: book.location,
         progress: book.progress,
         reading_seconds: book.readingSeconds,
+        reading_status: book.readingStatus,
         pinned_at: toIso(book.pinnedAt),
       }),
       annotations: annotations.map(annotation => compactRecord({
@@ -784,7 +807,7 @@ async function buildBackupEntries(
   entries['books/index.md'] = strToU8(`# Books\n\n${bookIndex.join('\n') || 'No books.'}\n`)
 
   const catalogIndex: string[] = []
-  const sources = (await storage.listSources()).filter(source => !source.builtin)
+  const sources = (await storage.listSources()).filter(source => !source.builtin && !!publicCatalogUrl(source.url)).map(source => ({ ...source, url: publicCatalogUrl(source.url) }))
   compatibilityManifest.sources = sources.map(source => {
     const { username: _username, password: _password, ...publicSource } = source
     return publicSource
@@ -827,17 +850,46 @@ async function buildBackupEntries(
   if (sources.length) {
     rootSections.push('', '# Catalogs', '', `* [Catalogs](catalogs/) - ${sources.length} catalog${sources.length === 1 ? '' : 's'}`)
   }
-  rootSections.push('', `Exported by LightRead ${__APP_VERSION__} at ${exportedAt}.`)
+  rootSections.push('', `Exported by BookIsland ${__APP_VERSION__} at ${exportedAt}.`)
   entries['index.md'] = okfDocument({ okf_version: OKF_VERSION }, rootSections.join('\n'))
   entries['manifest.json'] = strToU8(JSON.stringify(compatibilityManifest, null, 2))
   try {
-    const rows = await listReadingLog()
+    let rows = await listReadingLog()
+    if (options.excludePrivate) {
+      const cached = await createDexieSyncStore().getHashes(), privateHashes = new Set<string>()
+      for (const book of allBooks.filter(book => book.noSync)) {
+        if (book.cloudHash) privateHashes.add(book.cloudHash)
+        const cachedHash = cached.get(book.id)
+        if (cachedHash) privateHashes.add(cachedHash)
+        if (!book.cloudHash) privateHashes.add(storage.hashBookFile ? await storage.hashBookFile(book.id) : await sha256(new Uint8Array(await(await storage.getBookFile(book.id)).arrayBuffer())))
+      }
+      rows = rows.filter(row => !privateIds.has(row.bookId ?? '') && !(row.hash && privateHashes.has(row.hash)))
+    }
     if (rows.length) {
       entries[READING_LOG_PATH] = strToU8(JSON.stringify({ format: READING_LOG_FORMAT, version: 1, rows }))
     }
   } catch (err) {
     // 阅读记录是附加数据, 读不出不影响藏书包
-    console.warn('[backup] reading log export failed', err)
+    throw new Error(t('migration.exportIncomplete', { part: t('migration.readingLog') }), { cause: err })
+  }
+  try {
+    let rows = await listeningLog.list()
+    if (options.excludePrivate) {
+      const cached = await createDexieSyncStore().getHashes(), privateHashes = new Set<string>()
+      for (const book of allBooks.filter(book => book.noSync)) {
+        if (book.cloudHash) privateHashes.add(book.cloudHash)
+        const cachedHash = cached.get(book.id)
+        if (cachedHash) privateHashes.add(cachedHash)
+        if (!book.cloudHash) privateHashes.add(storage.hashBookFile ? await storage.hashBookFile(book.id) : await sha256(new Uint8Array(await(await storage.getBookFile(book.id)).arrayBuffer())))
+      }
+      rows = rows.filter(row => !privateIds.has(row.bookId ?? '') && !(row.hash && privateHashes.has(row.hash)))
+    }
+    if (rows.length) {
+      entries[LISTENING_LOG_PATH] = strToU8(JSON.stringify({ format: LISTENING_LOG_FORMAT, version: 1, rows }))
+    }
+  } catch (err) {
+    // 阅读记录是附加数据, 读不出不影响藏书包
+    throw new Error(t('migration.exportIncomplete', { part: t('migration.readingLog') }), { cause: err })
   }
   try {
     const lists = await storage.listBooklists()
@@ -849,15 +901,24 @@ async function buildBackupEntries(
           id: list.id,
           name: list.name,
           createdAt: list.createdAt,
-          items: await storage.listBooklistItems(list.id),
+          items: (await storage.listBooklistItems(list.id)).filter(item => !privateIds.has(item.bookId)),
           wanted: wanted.filter(entry => entry.booklistId === list.id),
         })
       }
       entries[BOOKLISTS_PATH] = strToU8(JSON.stringify({ format: BOOKLISTS_FORMAT, version: 1, lists: exported }))
     }
   } catch (err) {
-    console.warn('[backup] booklists export failed', err)
+    throw new Error(t('migration.exportIncomplete', { part: t('migration.booklists') }), { cause: err })
   }
+  const migration: MigrationData = {
+    format: 'org.bookisland.migration', version: 1, createdAt: exportedAt,
+    settings: portableSettings(readSyncedSettings(useSettings().$state)),
+    listening: Object.fromEntries(books.flatMap(book => { const mark=loadListenBookmark(book.id); return mark ? [[book.id,mark]] : [] })),
+    omittedBooks: eligibleBooks.filter(book=>!!book.cloudHash).map(book=>({title:book.title,reason:'not-downloaded'})),
+  }
+  entries[MIGRATION_PATH] = strToU8(JSON.stringify(migration))
+  const integrity = await Promise.all([MIGRATION_PATH,READING_LOG_PATH,LISTENING_LOG_PATH,BOOKLISTS_PATH].filter(path=>entries[path] instanceof Uint8Array).map(path=>describeAsset(path,'application/json',entries[path] as Uint8Array)))
+  entries['index.md'] = okfDocument({ okf_version: OKF_VERSION, bookisland_integrity: integrity },rootSections.join('\n'))
   return entries
 }
 
@@ -865,6 +926,8 @@ async function buildBackupEntries(
 interface ArchiveSource {
   /** 清单 / 概念文档 / JSON 等文本项 (网页版是全部项) */
   entries: Record<string, Uint8Array>
+  fingerprint(book: RestorableBook): Promise<string>
+  attachBook(book: RestorableBook, id: string): Promise<void>
   /** 写入前校验全部书与封面, 任何一项不通过就抛错 */
   verifyAll(books: RestorableBook[]): Promise<void>
   /** 恢复一本书, 返回新 id */
@@ -877,6 +940,7 @@ function memoryArchive(storage: LibraryStorage, entries: Record<string, Uint8Arr
   const payloads = new Map<RestorableBook, { content: Uint8Array; cover?: Uint8Array }>()
   return {
     entries,
+    fingerprint: async book => book.content.sha256?.toLowerCase() ?? sha256(entries[book.content.path]),
     async verifyAll(books) {
       for (const [index, book] of books.entries()) {
         const content = await verifyAsset(entries, book.content, `books[${index}].content`)
@@ -885,6 +949,10 @@ function memoryArchive(storage: LibraryStorage, entries: Record<string, Uint8Arr
           : undefined
         payloads.set(book, { content, cover })
       }
+    },
+    async attachBook(book,id) {
+      const payload=payloads.get(book)!
+      await storage.attachBookFile(id,new Blob([new Uint8Array(payload.content)],{type:book.content.mediaType || MEDIA_TYPES[book.meta.format]}))
     },
     async addBook(book, meta) {
       const payload = payloads.get(book)!
@@ -908,6 +976,7 @@ async function nativeArchive(storage: LibraryStorage, src: string): Promise<Arch
   const entries = Object.fromEntries(Object.entries(index.texts).map(([path, text]) => [path, strToU8(text)]))
   return {
     entries,
+    fingerprint: async book => book.content.sha256?.toLowerCase() ?? invoke<string>('backup_entry_fingerprint',{src,path:book.content.path}),
     async verifyAll(books) {
       const checks: Array<RestorableAsset & { label: string }> = []
       for (const [index, book] of books.entries()) {
@@ -925,6 +994,14 @@ async function nativeArchive(storage: LibraryStorage, src: string): Promise<Arch
         if (result === 'sha256') archiveError(`${label} SHA-256 校验失败`)
         if (result) archiveError(`${label} ${result}`)
       })
+    },
+    async attachBook(book,id) {
+      if (!storage.stageBookFile) throw new Error('Current storage cannot stage files')
+      const staged=await storage.stageBookFile('migration-'+newId())
+      try {
+        await invoke('backup_extract',{src,path:book.content.path,root,rel:staged.rel})
+        await storage.attachBookFile(id,staged)
+      } catch (e) { await storage.discardStaged?.(staged).catch(()=>{}); throw e }
     },
     async addBook(book, meta) {
       if (!storage.stageBookFile || !storage.addBookFromStaged) throw new Error('当前存储不支持原生导入')
@@ -945,139 +1022,202 @@ async function nativeArchive(storage: LibraryStorage, src: string): Promise<Arch
   }
 }
 
-/** 导入藏书包 (网页 / App): 整包读进内存解压 */
-export async function importBackup(
-  file: File,
-  onProgress?: (msg: string) => void,
-): Promise<{ books: number; annotations: number; sources: number }> {
-  const storage = await getStorage()
-  const entries = unzipSync(new Uint8Array(await file.arrayBuffer()))
-  return restoreBackup(storage, memoryArchive(storage, entries), onProgress)
+export interface BackupExportSummary { books: number; omitted: number; omittedTitles: string[] }
+export async function backupExportSummary(): Promise<BackupExportSummary> {
+  const books=await(await getStorage()).listBooks()
+  return {books:books.filter(b=>!b.cloudHash).length,omitted:books.filter(b=>!!b.cloudHash).length,omittedTitles:books.filter(b=>!!b.cloudHash).map(b=>b.title)}
 }
-
-/**
- * 桌面版从 `src` (绝对路径) 导入藏书包: 只有清单等文本进 WebView, 书在原生层校验 SHA-256 后
- * 直接解到书库 (src-tauri/src/backup_zip.rs)。结果与 importBackup 相同。
- */
-export async function importBackupFromFile(
-  src: string,
-  onProgress?: (msg: string) => void,
-): Promise<{ books: number; annotations: number; sources: number }> {
-  const storage = await getStorage()
-  return restoreBackup(storage, await nativeArchive(storage, src), onProgress)
+export interface MigrationPreview {
+  listeningLogs?: number
+  books: number; newBooks: number; duplicates: number; annotations: number; sources: number
+  booklists: number; readingLogs: number; listening: number; settings: number; omittedTitles: string[]
+  conflicts: Array<{title: string; reading: boolean; listening: boolean}>
+  warnings: string[]
 }
-
-async function restoreBackup(
-  storage: LibraryStorage,
-  archive: ArchiveSource,
-  onProgress?: (msg: string) => void,
-): Promise<{ books: number; annotations: number; sources: number }> {
-  const { entries } = archive
-  const manifest = entries['index.md']
-    ? parseOkfBundle(entries)
-    : entries['manifest.json']
-      ? parseManifest(entries['manifest.json'])
-      : archiveError('缺少 OKF index.md 或旧版 manifest.json')
-
-  // 在写入任何数据前验证所有载荷，防止损坏的包只恢复一半。
+export interface MigrationOptions { progressPolicy?: ProgressPolicy; applySettings?: boolean }
+export interface MigrationResult {
+  listeningLogs?: number
+  books: number; annotations: number; sources: number; duplicates: number; updatedProgress: number
+  listening: number; settings: number; restoredFiles: number; booklists: number; readingLogs: number
+  failedBooks: Array<{title: string; reason: string}>; warnings: string[]
+}
+export interface PreparedBackup {
+  preview: MigrationPreview
+  restore(options?: MigrationOptions, onProgress?: (msg: string)=>void): Promise<MigrationResult>
+}
+interface MigrationPlan { hashes: Map<RestorableBook,string>; existing: Map<string,BookMeta>; warnings: string[] }
+async function planMigration(storage: LibraryStorage, archive: ArchiveSource, manifest: RestorableManifest): Promise<MigrationPlan> {
+  const hashes=new Map<RestorableBook,string>(), existing=new Map<string,BookMeta>(),warnings:string[]=[]
+  for (const book of manifest.books) hashes.set(book,await archive.fingerprint(book))
+  for (const book of await storage.listBooks()) {
+    try {
+      const hash=book.cloudHash || (storage.hashBookFile ? await storage.hashBookFile(book.id) : await sha256(new Uint8Array(await(await storage.getBookFile(book.id)).arrayBuffer())))
+      existing.set(hash.toLowerCase(),book)
+    } catch { warnings.push(t('migration.unreadableLocal',{title:book.title})) }
+  }
+  return {hashes,existing,warnings}
+}
+function supplementary(entries: Record<string,Uint8Array>, path: string, format: string, field: string): unknown[] {
+  if (!entries[path]) return []
+  const raw: unknown=JSON.parse(strFromU8(entries[path]))
+  if (!isRecord(raw) || raw.format!==format || !Array.isArray(raw[field])) archiveError(path+' invalid metadata')
+  return raw[field] as unknown[]
+}
+async function prepareArchive(storage: LibraryStorage, archive: ArchiveSource, onProgress?: (msg:string)=>void): Promise<PreparedBackup> {
+  const {entries}=archive
+  const manifest=entries['index.md'] ? parseOkfBundle(entries) : entries['manifest.json'] ? parseManifest(entries['manifest.json']) : archiveError('Missing library index')
+  if (new Set(manifest.books.map(b=>b.meta.id)).size!==manifest.books.length) archiveError('Duplicate book identifiers')
   onProgress?.(t('backup.verifying'))
   await archive.verifyAll(manifest.books)
-
-  const existing = await storage.listBooks()
-  const existingByKey = new Map(existing.map(book => [
-    `${book.title}::${book.fileName}`,
-    book.id,
-  ]))
-  const idMap = new Map<string, string>()
-  let bookCount = 0
-
-  for (const [index, book] of manifest.books.entries()) {
-    onProgress?.(t('backup.restoring', { title: book.meta.title, n: index + 1, total: manifest.books.length }))
-    const duplicateId = existingByKey.get(`${book.meta.title}::${book.meta.fileName}`)
-    if (duplicateId) {
-      idMap.set(book.meta.id, duplicateId)
-      continue
-    }
-
-    const { id: _oldId, hasCover: _hasCover, ...meta } = book.meta
-    const newId = await archive.addBook(book, meta)
-    idMap.set(book.meta.id, newId)
-    existingByKey.set(`${book.meta.title}::${book.meta.fileName}`, newId)
-    bookCount++
+  const root=entries['index.md'] ? readOkfDocument(entries['index.md'],'index.md').frontmatter : {}
+  const integrity=Array.isArray(root.bookisland_integrity)?root.bookisland_integrity:[]
+  for (const [i,value] of integrity.entries()) await verifyAsset(entries,parseAsset(value,'integrity['+i+']',true),'supplementary metadata')
+  let migration: MigrationData | undefined
+  if (entries[MIGRATION_PATH]) {
+    if (!integrity.some(v=>isRecord(v)&&v.path===MIGRATION_PATH)) archiveError('Migration metadata lacks integrity information')
+    migration=parseMigration(JSON.parse(strFromU8(entries[MIGRATION_PATH])))
   }
-
-  // 已存在的书也可补齐缺失标注；用内容指纹保证重复导入幂等。
-  const annotationKeys = new Map<string, Set<string>>()
-  let annotationCount = 0
+  const lists=supplementary(entries,BOOKLISTS_PATH,BOOKLISTS_FORMAT,'lists')
+  const logs=supplementary(entries,READING_LOG_PATH,READING_LOG_FORMAT,'rows')
+  const listenLogs=supplementary(entries,LISTENING_LOG_PATH,LISTENING_LOG_FORMAT,'rows')
+  if (entries[LISTENING_LOG_PATH] && !integrity.some(v=>isRecord(v)&&v.path===LISTENING_LOG_PATH)) archiveError('Listening history lacks integrity information')
+  if (listenLogs.some(row=>!normalizeRow(row))) archiveError('Invalid listening history record')
+  const plan=await planMigration(storage,archive,manifest)
+  const unique=new Set<string>(),conflicts:MigrationPreview['conflicts']=[]
+  let duplicates=0
+  for (const book of manifest.books) {
+    const hash=plan.hashes.get(book)!,local=plan.existing.get(hash)
+    if (local || unique.has(hash)) duplicates++
+    unique.add(hash)
+    if (local) {
+      const reading=!!book.meta.location && book.meta.location!==local.location
+      const incoming=migration?.listening[book.meta.id],mark=loadListenBookmark(local.id)
+      const listening=!!incoming && !!mark && incoming.cfi!==mark.cfi
+      if (reading||listening) conflicts.push({title:book.meta.title,reading,listening})
+    }
+  }
+  const preview: MigrationPreview={books:manifest.books.length,newBooks:manifest.books.length-duplicates,duplicates,annotations:manifest.annotations.length,sources:manifest.sources.length,
+    booklists:lists.length,readingLogs:logs.length,listeningLogs:listenLogs.length,listening:Object.keys(migration?.listening??{}).length,settings:Object.keys(migration?.settings??{}).length,
+    omittedTitles:migration?.omittedBooks.map(b=>b.title)??[],conflicts,warnings:plan.warnings}
+  let restoring=false
+  return {preview,async restore(options={},progress){
+    if (restoring) throw new Error(t('migration.alreadyRunning'))
+    restoring=true
+    try {
+      // The selected native archive and destination library may change while preview is open.
+      await drainProgressWrites()
+      await archive.verifyAll(manifest.books)
+      return await restoreMigration(storage,archive,manifest,migration,await planMigration(storage,archive,manifest),options,progress)
+    } finally {restoring=false}
+  }}
+}
+export async function prepareBackup(file: File, onProgress?: (msg:string)=>void): Promise<PreparedBackup> {
+  const storage=await getStorage(),entries=unzipSync(new Uint8Array(await file.arrayBuffer()))
+  return prepareArchive(storage,memoryArchive(storage,entries),onProgress)
+}
+export async function prepareBackupFromFile(src: string, onProgress?: (msg:string)=>void): Promise<PreparedBackup> {
+  const storage=await getStorage()
+  return prepareArchive(storage,await nativeArchive(storage,src),onProgress)
+}
+/** Programmatic restores keep existing positions and settings; manual UI asks before applying. */
+export async function importBackup(file: File,onProgress?: (msg:string)=>void): Promise<MigrationResult> {
+  return (await prepareBackup(file,onProgress)).restore({applySettings:false},onProgress)
+}
+export async function importBackupFromFile(src: string,onProgress?: (msg:string)=>void): Promise<MigrationResult> {
+  return (await prepareBackupFromFile(src,onProgress)).restore({applySettings:false},onProgress)
+}
+async function restoreMigration(storage: LibraryStorage,archive: ArchiveSource,manifest: RestorableManifest,migration: MigrationData|undefined,plan: MigrationPlan,options: MigrationOptions,onProgress?: (msg:string)=>void): Promise<MigrationResult> {
+  const policy=options.progressPolicy??'keep-local'
+  const result: MigrationResult={books:0,annotations:0,sources:0,duplicates:0,updatedProgress:0,listening:0,settings:0,restoredFiles:0,booklists:0,readingLogs:0,failedBooks:[],warnings:[...plan.warnings]}
+  const idMap=new Map<string,string>()
+  // An explicit restore ends playback; it must not overwrite restored positions with old callbacks.
+  stopAllListenSessions()
+  for (const [index,book] of manifest.books.entries()) {
+    onProgress?.(t('backup.restoring',{title:book.meta.title,n:index+1,total:manifest.books.length}))
+    try {
+      const hash=plan.hashes.get(book)!,local=plan.existing.get(hash)
+      if (local) {
+        if (book.meta.noSync && !local.noSync) {await storage.updateBook(local.id,{noSync:true});local.noSync=true}
+        if (local.cloudHash) {await archive.attachBook(book,local.id);local.cloudHash=undefined;result.restoredFiles++}
+        idMap.set(book.meta.id,local.id);result.duplicates++
+        if (book.meta.location && (!local.location || useIncomingPosition(policy,local.lastReadAt,book.meta.lastReadAt))) {
+          const patch={location:book.meta.location,progress:book.meta.progress,lastReadAt:book.meta.lastReadAt,readingSeconds:Math.max(local.readingSeconds??0,book.meta.readingSeconds??0)}
+          await storage.updateBook(local.id,patch);forgetProgressJournal(local.id);Object.assign(local,patch);result.updatedProgress++
+        }
+      } else {
+        const {id:_id,hasCover:_cover,...meta}=book.meta
+        const id=await archive.addBook(book,{...meta,source:portableProvenance(meta.source),fileName:meta.fileName.split(/[\\/]/).pop() || 'book'+contentSuffix(meta.format)})
+        idMap.set(book.meta.id,id);plan.existing.set(hash,{...book.meta,id});result.books++
+      }
+    } catch (e) {idMap.delete(book.meta.id);result.failedBooks.push({title:book.meta.title,reason:String((e as Error)?.message??e)})}
+  }
+  const annotationKeys=new Map<string,Set<string>>()
   for (const annotation of manifest.annotations) {
-    const newBookId = idMap.get(annotation.bookId)
-    if (!newBookId) continue
-    let known = annotationKeys.get(newBookId)
-    if (!known) {
-      known = new Set((await storage.listAnnotations(newBookId)).map(existingAnnotation =>
-        annotationKey(existingAnnotation)))
-      annotationKeys.set(newBookId, known)
-    }
-    const { id: _id, bookId: _bookId, ...rest } = annotation
-    const key = annotationKey(rest)
-    if (known.has(key)) continue
-    await storage.addAnnotation({ ...rest, bookId: newBookId })
-    known.add(key)
-    annotationCount++
+    const bookId=idMap.get(annotation.bookId);if (!bookId) continue
+    try {
+      let known=annotationKeys.get(bookId)
+      if (!known) {known=new Set((await storage.listAnnotations(bookId)).map(annotationKey));annotationKeys.set(bookId,known)}
+      const {id:_id,bookId:_book,...rest}=annotation,key=annotationKey(rest)
+      if (known.has(key)) continue
+      await storage.addAnnotation({...rest,bookId});known.add(key);result.annotations++
+    } catch {result.warnings.push(t('migration.annotationFailed'))}
   }
-
-  const existingSources = new Set((await storage.listSources()).map(source => source.url))
-  let sourceCount = 0
+  const existingSources=new Set((await storage.listSources()).map(source=>publicCatalogUrl(source.url)))
   for (const source of manifest.sources) {
-    if (source.builtin || existingSources.has(source.url)) continue
-    const { id: _id, ...rest } = source
-    await storage.addSource({ ...rest, kind: rest.kind ?? 'opds' })
-    existingSources.add(source.url)
-    sourceCount++
+    if (source.builtin || !publicCatalogUrl(source.url) || existingSources.has(publicCatalogUrl(source.url))) continue
+    try {const {id:_id,username:_user,password:_password,...rest}=source;await storage.addSource({...rest,url:publicCatalogUrl(rest.url),kind:rest.kind??'opds'});existingSources.add(publicCatalogUrl(source.url));result.sources++}
+    catch {result.warnings.push(t('migration.sourceFailed',{title:source.title}))}
   }
-
-  const listBytes = entries[BOOKLISTS_PATH]
-  if (listBytes) {
-    try {
-      await importBooklists(listBytes, idMap)
-    } catch (err) {
-      console.warn('[backup] booklists import failed', err)
+  if(archive.entries[BOOKLISTS_PATH])try{result.booklists=await importBooklists(archive.entries[BOOKLISTS_PATH],idMap)}catch{result.warnings.push(t('migration.extraFailed',{part:BOOKLISTS_PATH}))}
+  if(archive.entries[READING_LOG_PATH] || archive.entries[LISTENING_LOG_PATH])try{
+    const sync=createDexieSyncStore(),hashes=await sync.getHashes()
+    for(const [hash,book]of plan.existing)hashes.set(book.id,hash)
+    for(const [book,hash]of plan.hashes){hashes.set(book.meta.id,hash);const id=idMap.get(book.meta.id);if(id)hashes.set(id,hash)}
+    // Hashes are a cache, not source-device credentials. They also reconnect historical rows to restored books.
+    for(const [id,hash]of hashes)await sync.setHash(id,hash)
+    if (archive.entries[READING_LOG_PATH]) result.readingLogs=await importReadingLog(archive.entries[READING_LOG_PATH],hashes)
+  }catch{result.warnings.push(t('migration.extraFailed',{part:READING_LOG_PATH}))}
+  if (archive.entries[LISTENING_LOG_PATH]) try {
+    const parsed = JSON.parse(strFromU8(archive.entries[LISTENING_LOG_PATH]))
+    const rows = (Array.isArray(parsed.rows) ? parsed.rows : []).map(normalizeRow).filter((row: ReadingLogRow | null): row is ReadingLogRow => !!row)
+    const hashes = await createDexieSyncStore().getHashes()
+    result.listeningLogs = await listeningLog.importRows(mergeMigrationReadingRows(rows, await listeningLog.list(), hashes))
+  } catch { result.warnings.push(t('migration.extraFailed', {part:LISTENING_LOG_PATH})) }
+  for (const [sourceId,mark] of Object.entries(migration?.listening??{})) {
+    const id=idMap.get(sourceId);if (!id) continue
+    const local=loadListenBookmark(id)
+    if (local && !useIncomingPosition(policy,local.at,mark.at)) continue
+    saveListenBookmark(id,mark)
+    const saved=loadListenBookmark(id)
+    if (saved?.cfi===mark.cfi && saved.at===mark.at && saved.chapter===mark.chapter && saved.snippet===mark.snippet) result.listening++
+    else result.warnings.push(t('migration.listeningFailed'))
+  }
+  if (options.applySettings && migration) {
+    const settings=useSettings()
+    for (const [path,value] of Object.entries(portableSettings(migration.settings))) {
+      if (writeSyncedSetting(settings.$state,path,value)) {
+        result.settings++
+        const [section,key]=path.split('.')
+        const overrides=section==='reader'?settings.layoutOverrides.reader:section==='pdf'?settings.layoutOverrides.pdf:undefined
+        if(overrides && key && Object.hasOwn(overrides,key)) (overrides as Record<string,boolean>)[key]=true
+      }
     }
+    try {localStorage.setItem('bookisland-settings',JSON.stringify(settings.$state))}
+    catch {result.warnings.push(t('migration.settingsFailed'))}
   }
-
-  const logBytes = entries[READING_LOG_PATH]
-  if (logBytes) {
-    try {
-      await importReadingLog(logBytes, idMap)
-    } catch (err) {
-      console.warn('[backup] reading log import failed', err)
-    }
-  }
-
-  return { books: bookCount, annotations: annotationCount, sources: sourceCount }
+  result.warnings=[...new Set(result.warnings)]
+  return result
 }
 
 /**
  * 导入阅读记录: 本机记录 (`id:` 行) 的 bookId 换成恢复后的新 id, 再按 key 取较大值合并,
  * 重复导入幂等. 书不在包里 (导出前已删) 的行原样保留, 只显示书名快照.
  */
-async function importReadingLog(bytes: Uint8Array, idMap: Map<string, string>): Promise<number> {
-  const parsed: unknown = JSON.parse(strFromU8(bytes))
-  const rawRows = isRecord(parsed) && Array.isArray(parsed.rows) ? parsed.rows : []
-  const byKey = new Map<string, ReadingLogRow>()
-  for (const raw of rawRows) {
-    const row = normalizeRow(raw)
-    if (!row) continue
-    const newId = row.bookId ? idMap.get(row.bookId) : undefined
-    if (newId) {
-      row.bookId = newId
-      row.key = rowKey(row.device, row.day, `id:${newId}`)
-    }
-    const prev = byKey.get(row.key)
-    // 映射后撞到同一行 (两本旧书恢复成同一本): 秒数相加
-    byKey.set(row.key, prev ? { ...prev, seconds: prev.seconds + row.seconds } : row)
-  }
-  return importReadingLogRows([...byKey.values()])
+async function importReadingLog(bytes: Uint8Array, hashes: Map<string,string>): Promise<number> {
+  const parsed:unknown=JSON.parse(strFromU8(bytes))
+  const rawRows=isRecord(parsed)&&Array.isArray(parsed.rows)?parsed.rows:[]
+  const incoming=rawRows.map(normalizeRow).filter((row):row is ReadingLogRow=>!!row)
+  return importReadingLogRows(mergeMigrationReadingRows(incoming,await listReadingLog(),hashes))
 }
 
 /**

@@ -2,23 +2,23 @@
 import PackageDescription
 
 let package = Package(
-  name: "tauri-plugin-lightread-shell",
+  name: "tauri-plugin-bookisland-shell",
   platforms: [
     .macOS(.v10_13),
     .iOS(.v13),
   ],
   products: [
     .library(
-      name: "tauri-plugin-lightread-shell",
+      name: "tauri-plugin-bookisland-shell",
       type: .static,
-      targets: ["tauri-plugin-lightread-shell"])
+      targets: ["tauri-plugin-bookisland-shell"])
   ],
   dependencies: [
     .package(name: "Tauri", path: "../.tauri/tauri-api")
   ],
   targets: [
     .target(
-      name: "tauri-plugin-lightread-shell",
+      name: "tauri-plugin-bookisland-shell",
       dependencies: [
         .byName(name: "Tauri")
       ],

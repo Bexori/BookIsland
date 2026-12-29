@@ -44,7 +44,7 @@ async function prepareFont(f: CardFont) {
 }
 
 // ---- 样式 (按设备记住上次的选择)
-const STORE_KEY = 'lightread-quote-card'
+const STORE_KEY = 'bookisland-quote-card'
 function loadStyle(): QuoteCardStyle & { fontKey: string } {
   const base = {
     template: CARD_TEMPLATES[0], background: TEMPLATE_DEFAULT_BG[CARD_TEMPLATES[0]], font: '', fontKey: TEMPLATE_DEFAULT_FONT[CARD_TEMPLATES[0]],

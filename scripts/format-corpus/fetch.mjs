@@ -1,7 +1,7 @@
 // 格式兼容语料: 按 manifest.json 下载 / 生成到本机缓存, 逐个核对 SHA-256。
 //   node scripts/format-corpus/fetch.mjs          下载缺的文件; 摘要不符就失败
 //   node scripts/format-corpus/fetch.mjs --pin    新加的条目: 下载后把摘要写回 manifest (提交前人工看过)
-// 缓存目录 LIGHTREAD_CORPUS_DIR, 默认 ~/.cache/lightread-format-corpus。书不进 git。
+// 缓存目录 BOOKISLAND_CORPUS_DIR, 默认 ~/.cache/lightread-format-corpus。书不进 git。
 import { standardDownloadRedirect } from './standard-download.mjs'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path'
 import { strToU8, zipSync } from 'fflate'
 
 export const MANIFEST_PATH = new URL('./manifest.json', import.meta.url)
-export const CORPUS_DIR = process.env.LIGHTREAD_CORPUS_DIR || join(homedir(), '.cache', 'lightread-format-corpus')
+export const CORPUS_DIR = process.env.BOOKISLAND_CORPUS_DIR || join(homedir(), '.cache', 'bookisland-format-corpus')
 export const loadManifest = () => JSON.parse(readFileSync(MANIFEST_PATH, 'utf8'))
 
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex')

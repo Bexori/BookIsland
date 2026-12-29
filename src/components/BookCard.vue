@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { bookStatus } from '../services/bookStatus'
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import type { BookMeta } from '../storage'
 import { formatLabelOf } from '../services/plainText'
@@ -30,6 +31,7 @@ const brokenCover = ref<string>()
 const coverTitleParts = computed(() => props.book.title.replace(/([._\-/])/g, '$1\u0000').split('\u0000'))
 
 const emit = defineEmits<{
+  edit: []
   open: []
   remove: []
   toggleSelect: []
@@ -87,6 +89,7 @@ const fallbackTone = computed(() => titleHash.value % 6)
    compact 无作者时写「佚名」(已确认的手机原型); 桌面省掉, 两项都空时写「未读」 */
 const displayTitle = computed(() => shortTitle(props.book.title))
 const metaProgress = computed(() => {
+  if (props.book.readingStatus && props.book.readingStatus !== 'auto') return t('v2.shelf.' + bookStatus(props.book))
   const p = progress.value
   if (p == null || p <= 0) return ''
   return p >= 99 ? t('library.finished') : `${p}%`
@@ -123,7 +126,7 @@ function openMenu() {
   // 靠近窗口下沿的书: 菜单会伸出可视区, 把页面滚到整个菜单可见
   void nextTick(() => actionsEl.value?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
 }
-type MenuEvent = 'remove' | 'togglePin' | 'addToBooklist' | 'upload' | 'convert' | 'send' | 'moveKind' | 'togglePrivate'
+type MenuEvent = 'edit' | 'remove' | 'togglePin' | 'addToBooklist' | 'upload' | 'convert' | 'send' | 'moveKind' | 'togglePrivate'
 function menuAction(event: MenuEvent) {
   closeMenu()
   ;(emit as unknown as (e: MenuEvent) => void)(event)
@@ -273,6 +276,7 @@ function onKeydown(e: KeyboardEvent) {
       <button type="button" role="menuitem" class="action move-kind" @click="menuAction('moveKind')">
         {{ book.kind === 'paper' ? t('library.moveToBooks') : t('library.moveToPapers') }}
       </button>
+      <button type="button" role="menuitem" class="action" @click="menuAction('edit')">{{ t('library.editBook') }}</button>
       <button type="button" role="menuitem" class="action private" @click="menuAction('togglePrivate')">
         {{ book.noSync ? t('library.unsetPrivate') : t('library.setPrivate') }}
       </button>

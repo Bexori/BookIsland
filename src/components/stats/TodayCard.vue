@@ -89,7 +89,7 @@ function onPickerKey(e: KeyboardEvent) {
 }
 
 // ---- 当天首次达成: 一次轻量庆祝 (transform / opacity, 尊重减少动态效果) ----
-const CELEBRATED_KEY = 'lightread-stats-celebrated'
+const CELEBRATED_KEY = 'bookisland-stats-celebrated'
 const celebrate = ref(false)
 function maybeCelebrate() {
   if (!reached.value) return

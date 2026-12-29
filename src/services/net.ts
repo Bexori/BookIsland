@@ -4,6 +4,7 @@
  *  - Web 端走浏览器 fetch, 目标站不支持 CORS 时可配置 CORS 代理模板
  *  - 书源可配 HTTP Basic 鉴权 (calibre-web 等需登录的源)
  */
+import { assertIndependentService } from './servicePolicy.ts'
 import { isTauri } from '../storage/types'
 import { useSettings } from '../stores/settings'
 import { accountApiBase } from './account'
@@ -26,7 +27,7 @@ export function authHeader(auth?: RequestAuth): Record<string, string> {
 
 function applyCorsProxy(url: string): string {
   if (isTauri()) return url
-  // 坚果云等不支持跨域的固定 WebDAV 服务商: 经轻阅同步服务中转 (见 webdavProviders.ts)
+  // 坚果云等不支持跨域的固定 WebDAV 服务商: 经书屿同步服务中转 (见 webdavProviders.ts)
   const relayed = webdavRelayUrl(url, accountApiBase())
   if (relayed) return relayed
   const proxy = useSettings().corsProxy.trim()
@@ -64,6 +65,7 @@ export async function fetchRemote(
   auth?: RequestAuth,
   init: RemoteRequestInit = {},
 ): Promise<Response> {
+  assertIndependentService(url)
   const headers: Record<string, string> = {
     accept: 'application/atom+xml, application/xml, text/xml, */*',
     // 部分站点 (如古登堡) 拦截非浏览器 UA, GitCode 附件反而拦浏览器 UA (见 remoteUserAgent.ts);

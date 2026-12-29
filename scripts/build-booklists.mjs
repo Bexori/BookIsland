@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const OUT_DIR = join(root, 'src/data/booklists')
-const USER_AGENT = 'LightRead-booklists/1.0 (https://github.com/yzfly/LightRead)'
+const USER_AGENT = 'LightRead-booklists/1.0 (https://github.com/Bexori/BookIsland)'
 const MIN_INTERVAL = 2000
 const args = process.argv.slice(2)
 const ONLY = args.includes('--only') ? args[args.indexOf('--only') + 1] : null
@@ -370,7 +370,7 @@ async function buildList(spec) {
     title: spec.title,
     description: spec.description,
     en: spec.en,
-    curator: '轻阅 · 据 Wikidata 整理',
+    curator: '书屿 · 据 Wikidata 整理',
     tags: spec.tags,
     updated: TODAY,
     source: spec.source,

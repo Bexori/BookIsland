@@ -169,7 +169,7 @@ function toJson(book: NotesBook, items: NoteItem[], o: NotesExportOptions): stri
     return entry
   })
   const doc = {
-    format: 'lightread-notes',
+    format: 'bookisland-notes',
     version: 1,
     exportedAt: new Date(o.now ?? Date.now()).toISOString(),
     book: {

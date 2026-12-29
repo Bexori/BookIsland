@@ -111,7 +111,11 @@ export class ListenBookSource {
     for (let i = index + dir; !moved && i >= 0 && i < this.book.sections.length; i += dir) {
       if (this.book.sections[i].linear === 'no' || !this.book.sections[i].createDocument) continue
       cursor = new SentenceCursor(await this.document(i))
-      moved = dir > 0 ? cursor.first() : (kind === 'paragraph' ? cursor.last() && cursor.prevBlock() || cursor.last() : cursor.last())
+      moved = dir > 0 ? cursor.first() : cursor.last()
+      if (moved && dir < 0 && kind === 'paragraph') {
+        cursor.pos = { block: cursor.pos.block, sentence: 0 }
+        moved = !!cursor.current()
+      }
       if (moved) index = i
     }
     return moved ? this.record(index, cursor) : null

@@ -64,7 +64,7 @@ page.on('pageerror', e => errors.push('PAGE_ERROR: ' + (e.stack || e.message)))
 page.on('console', m => { if (m.type() === 'error') errors.push('CONSOLE: ' + m.text()) })
 await page.addInitScript(() => {
   // 固定一个缓存中的新版，避免 UI 回归测试依赖 GitHub 网络。
-  localStorage.setItem('lightread-update-check', JSON.stringify({
+  localStorage.setItem('bookisland-update-check', JSON.stringify({
     at: Date.now(),
     info: {
       version: '99.0.0',
@@ -73,10 +73,10 @@ await page.addInitScript(() => {
       publishedAt: '2099-01-01',
       pageUrl: 'about:blank#lightread-release',
       assets: [
-        { name: 'LightRead_99.0.0_aarch64.dmg', url: 'about:blank#lightread-aarch64.dmg', size: 1024 },
-        { name: 'LightRead_99.0.0_x64.dmg', url: 'about:blank#lightread-x64.dmg', size: 1024 },
-        { name: 'LightRead_99.0.0_setup.exe', url: 'about:blank#lightread-setup.exe', size: 1024 },
-        { name: 'LightRead_99.0.0.AppImage', url: 'about:blank#lightread.AppImage', size: 1024 },
+        { name: 'BookIsland_99.0.0_aarch64.dmg', url: 'about:blank#lightread-aarch64.dmg', size: 1024 },
+        { name: 'BookIsland_99.0.0_x64.dmg', url: 'about:blank#lightread-x64.dmg', size: 1024 },
+        { name: 'BookIsland_99.0.0_setup.exe', url: 'about:blank#lightread-setup.exe', size: 1024 },
+        { name: 'BookIsland_99.0.0.AppImage', url: 'about:blank#lightread.AppImage', size: 1024 },
       ],
     },
   }))
@@ -215,7 +215,7 @@ await step('分栏默认随宽度切换，手动单栏与双栏固定并持久�
   await waitColumns(1)
   await columns.getByRole('button', { name: '双栏', exact: true }).click()
   await waitColumns(2)
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem('lightread-settings'))?.reader.maxColumnCount === 2)
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('bookisland-settings'))?.reader.maxColumnCount === 2)
   await page.reload()
   await waitColumns(2)
   await revealBars()
@@ -240,10 +240,10 @@ await step('阅读器面板 v2：版式、列表、速度、运行条与跳转',
   await page.waitForFunction(() => document.querySelector('foliate-view')?.renderer?.scrolled)
   if (!await columns.getByRole('button', { name: '双栏', exact: true }).isDisabled()) throw new Error('滚动分栏未禁用')
   await flows.getByRole('button', { name: '连续滚动', exact: true }).click()
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem('lightread-settings')).reader.continuousScroll === true)
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('bookisland-settings')).reader.continuousScroll === true)
   await flows.getByRole('button', { name: '翻页', exact: true }).click()
   await page.waitForFunction(() => !document.querySelector('foliate-view')?.renderer?.scrolled)
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem('lightread-settings')).reader.continuousScroll === true)
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('bookisland-settings')).reader.continuousScroll === true)
   if (await typography.locator('.tp-portrait [role=switch]').getAttribute('aria-checked') !== 'true') throw new Error('桌面应默认启用自动适配')
   await typography.locator('.tp-close').click()
   await revealBars()

@@ -5,7 +5,7 @@
  * 连接 Vite 开发服务器 (用到 /src/storage/index.ts 动态导入):
  *   npm run dev                                   # 桌面界面, 5173
  *   E2E_BASE=http://localhost:5173 node scripts/e2e-notes-export.mjs
- *   LIGHTREAD_UI=mobile npm run dev               # App 界面
+ *   BOOKISLAND_UI=mobile npm run dev               # App 界面
  *   E2E_MOBILE=1 E2E_BASE=http://localhost:5173 node scripts/e2e-notes-export.mjs
  * 截图与生成的卡片在 E2E_OUT (默认 /tmp/lightread-notes-export).
  */
@@ -33,7 +33,7 @@ p.setDefaultTimeout(20000)
 const errors = []
 p.on('pageerror', e => errors.push(e.message))
 p.on('console', m => { if (m.type() === 'error') console.log('BROWSER', m.text()) })
-await p.addInitScript(() => localStorage.setItem('lightread-language', 'zh'))
+await p.addInitScript(() => localStorage.setItem('bookisland-language', 'zh'))
 
 const step = async (name, fn) => { await fn(); console.log('PASS', name) }
 const shot = name => p.screenshot({ path: `${out}/${name}.png`, animations: 'disabled' })
@@ -164,7 +164,7 @@ try {
     assert.match(await dlg.locator('.nx-preview').innerText(), /^# 《书摘验证》读书笔记/)
     await noOverflow('export-md')
     await shot('export-md')
-    for (const [label, re] of [['纯文本', /^《书摘验证》/], ['JSON', /"format": "lightread-notes"/], ['CSV', /^Highlight,Title,Author,URL,Note,Location,Date/]]) {
+    for (const [label, re] of [['纯文本', /^《书摘验证》/], ['JSON', /"format": "bookisland-notes"/], ['CSV', /^Highlight,Title,Author,URL,Note,Location,Date/]]) {
       await dlg.getByRole('button', { name: label, exact: true }).click()
       assert.match(await dlg.locator('.nx-preview').innerText(), re, label)
     }

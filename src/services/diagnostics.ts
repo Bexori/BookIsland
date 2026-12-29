@@ -118,7 +118,7 @@ export async function buildDiagnosticsBundle(opts: { latestOnly?: boolean } = {}
       const { invoke } = await import('@tauri-apps/api/core')
       const logs = await invoke<Array<{ name: string; text: string }>>('diagnostics_read_logs')
       for (const log of logs) {
-        if (opts.latestOnly && log.name !== 'lightread.log') continue
+        if (opts.latestOnly && log.name !== 'bookisland.log') continue
         files[`logs/${log.name}`] = strToU8(redact(log.text))
       }
     } catch (e) {

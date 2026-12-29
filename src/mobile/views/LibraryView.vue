@@ -3,10 +3,13 @@
 let readerReturnBooklist: string | null = null
 </script>
 <script setup lang="ts">
+import WifiTransferDialog from '../../components/WifiTransferDialog.vue'
 import BookCover from '../components/BookCover.vue'
 import RecommendedBooklists from '../components/RecommendedBooklists.vue'
 import { askConfirm, deleteConfirmOptions } from '../../services/confirm.ts'
 import AppSelect from '../../components/AppSelect.vue'
+import BookEditDialog from '../../components/BookEditDialog.vue'
+import { bookStatus } from '../../services/bookStatus'
 import AppModal from '../../components/AppModal.vue'
 import { shortAuthor, shortTitle } from '../../services/displayTitle.ts'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -37,6 +40,8 @@ import { t } from '../../i18n/index.ts'
 import { draftHasTag, parseTagDraft, toggleTagInDraft } from '../../services/tagDraft.ts'
 import { useSettings } from '../../stores/settings.ts'
 
+const wifiOpen = ref(false)
+const wifiAvailable = /Android/i.test(navigator.userAgent) && ('__TAURI_INTERNALS__' in window);
 const router = useRouter()
 const route = useRoute()
 const library = useLibrary()
@@ -53,6 +58,7 @@ watch(paperMode, () => {
   activeBooklistId.value = ''
   keyword.value = ''
   paperStatus.value = ''
+  shelfStatus.value = 'all'
 })
 
 const keyword = ref('')
@@ -239,7 +245,7 @@ const activeBooklist = computed(() =>
 
 const filtered = computed(() => {
   let list = kindBooks.value
-  if (!paperMode.value && shelfStatus.value !== 'all') list = list.filter(b => shelfStatus.value === 'finished' ? (b.progress ?? 0) >= .99 : shelfStatus.value === 'unread' ? !b.lastReadAt && !(b.progress ?? 0) : (b.progress ?? 0) < .99 && (!!b.lastReadAt || (b.progress ?? 0) > 0))
+  if (!paperMode.value && shelfStatus.value !== 'all') list = list.filter(b => bookStatus(b) === shelfStatus.value)
   if (!paperMode.value && activeBooklistId.value) {
     const ids = new Set(library.booklistBookIds[activeBooklistId.value] ?? [])
     list = list.filter(book => ids.has(book.id))
@@ -288,7 +294,10 @@ async function handleFiles(files: FileList | Array<File | LazyImportFile>, folde
     const ids = results.filter(r => r.ok && r.bookId).map(r => r.bookId!)
     if (booklistId && ids.length) await library.addBooksToBooklist(booklistId, ids)
     if (kind === 'book' && folder) await addFolderBooklists(library, folder.name, folder.entries, results)
-    if (ids.length) toast(t(kind === 'paper' ? 'library.importPapersSuccess' : 'library.importSuccess', { count: ids.length }), 'success')
+    const added = results.filter(r => r.ok && !r.duplicate).length
+    const duplicates = results.filter(r => r.duplicate).length
+    if (added) toast(t(kind === 'paper' ? 'library.importPapersSuccess' : 'library.importSuccess', { count: added }), 'success')
+    if (duplicates) toast(t('library.duplicatesSkipped', { count: duplicates }))
     for (const f of results.filter(r => !r.ok)) toast(`${f.fileName}: ${f.error}`, 'error', 5000)
   } catch (e: any) {
     toast(e?.message ?? t('common.unknownError'), 'error', 6000)
@@ -395,7 +404,7 @@ async function doUrlImport() {
     if (booklistId && result.bookId) await library.addBooksToBooklist(booklistId, [result.bookId])
     showUrlModal.value = false
     urlDraft.value = ''
-    toast(t('library.importSuccess', { count: 1 }), 'success')
+    toast(t(result.duplicate ? 'library.duplicatesSkipped' : 'library.importSuccess', { count: 1 }), 'success')
   } catch (e: any) {
     toast(t('library.urlImportFailed', { msg: e?.message ?? e }), 'error', 6000)
   } finally {
@@ -667,6 +676,7 @@ async function deleteTag(tag: string) {
 // ---- 手机藏书页 (≤720px): 继续阅读 / 列表标题 / 底部面板 / 选择栏; 桌面布局不变 ----
 const phone = useMediaQuery(MQ.phone)
 const addSheet = ref(false)
+const editBook = ref<BookMeta>()
 const menuBookId = ref('')
 const batchMoreSheet = ref(false)
 const booklistSheet = ref(false)
@@ -675,7 +685,7 @@ const menuBook = computed(() => library.books.find(book => book.id === menuBookI
 /** 最近打开的书; 搜索 / 筛选 / 书单 / 选择时不显示 */
 const resumeBook = computed(() => {
   if (!phone.value || manageMode.value) return undefined
-  if (keyword.value.trim() || tagFilter.value || activeBooklistId.value || paperStatus.value) return undefined
+  if (keyword.value.trim() || tagFilter.value || activeBooklistId.value || paperStatus.value || shelfStatus.value !== 'all') return undefined
   let last: BookMeta | undefined
   for (const book of kindBooks.value) if (book.lastReadAt && (!last || book.lastReadAt > (last.lastReadAt ?? 0))) last = book
   return last
@@ -1167,6 +1177,7 @@ async function batchClearTags() {
         :sendable="settings.features.transfer"
         :compact="phone"
         @open="openBook(book)"
+        @edit="editBook = book"
         @menu="menuBookId = book.id"
         @long-press="onLongPress(book)"
         @remove="removeBook(book)"
@@ -1195,7 +1206,7 @@ async function batchClearTags() {
       </button>
       <button class="btn btn-sm" :disabled="!selectedIds.size" @click="uploadBooks([...selectedIds])">{{ t('library.uploadToCloud') }}</button>
       <button v-if="anyConvertible" class="btn btn-sm" :disabled="!selectedIds.size || !!converting" @click="convertBooks([...selectedIds])">{{ t('book.convertToEpub') }}</button>
-      <button class="btn btn-sm" :disabled="!selectedIds.size" @click="batchMoveKind()">
+      <button v-if="paperMode || settings.features.papers" class="btn btn-sm" :disabled="!selectedIds.size" @click="batchMoveKind()">
         {{ paperMode ? t('library.moveToBooks') : t('library.moveToPapers') }}
       </button>
       <button
@@ -1239,9 +1250,11 @@ async function batchClearTags() {
       </button>
     </nav>
 
+    <WifiTransferDialog v-if="wifiOpen" @close="wifiOpen = false" />
     <!-- 手机: 添加面板 -->
     <AppModal v-if="addSheet" :title="t(paperMode ? 'library.importPapers' : 'library.import')" @close="addSheet = false">
       <div class="sheet-list">
+        <button v-if="wifiAvailable && !paperMode" class="sheet-row" @click="addAction(() => { wifiOpen = true })"><span class="sheet-ico brand"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 8.8a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r="1"/></svg></span><span class="sheet-text"><span class="sheet-label">{{t('wifi.title')}}</span><span class="sheet-desc">{{t('wifi.desc')}}</span></span></button>
         <button class="sheet-row" @click="addAction(() => fileInput?.click())">
           <span class="sheet-ico brand"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5"/></svg></span>
           <span class="sheet-text"><span class="sheet-label">{{ t('library.importLocal') }}</span><span class="sheet-desc">{{ t('library.addLocalDesc') }}</span></span>
@@ -1285,8 +1298,10 @@ async function batchClearTags() {
     </AppModal>
 
     <!-- 手机: 单本书操作面板 (书卡「⋯」) -->
+    <BookEditDialog v-if="editBook" :book="editBook"  @close="editBook = undefined" />
     <AppModal v-if="menuBook" :title="shortTitle(menuBook.title)" :description="[menuBook.format.toUpperCase(), paperMode ? paperProgressText(menuBook) : menuBook.progress ? t('library.readPercent', { pct: Math.round(menuBook.progress * 100) }) : t('library.unread'), shortAuthor(menuBook.author) || t('common.anonymous')].join(' · ')" @close="menuBookId = ''">
       <div class="sheet-list">
+        <button class="sheet-row" @click="editBook = menuBook; menuBookId = ''"><span class="sheet-text"><span class="sheet-label">{{ t('library.editBook') }}</span></span></button>
         <button v-if="!paperMode" class="sheet-row" @click="bookMenuAction(book => openBooklistPicker([book.id]))">
           <span class="sheet-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-3.5L5 21V4a1 1 0 0 1 1-1z"/></svg></span>
           <span class="sheet-text"><span class="sheet-label">{{ t('library.addToBooklist') }}</span></span>
@@ -1307,7 +1322,7 @@ async function batchClearTags() {
           <span class="sheet-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h13l-3.5-3.5M20 15H7l3.5 3.5"/></svg></span>
           <span class="sheet-text"><span class="sheet-label">{{ t('book.convertToEpub') }}</span></span>
         </button>
-        <button class="sheet-row" @click="bookMenuAction(book => batchMoveKind([book.id]))">
+        <button v-if="paperMode || settings.features.papers" class="sheet-row" @click="bookMenuAction(book => batchMoveKind([book.id]))">
           <span class="sheet-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h6"/></svg></span>
           <span class="sheet-text"><span class="sheet-label">{{ paperMode ? t('library.moveToBooks') : t('library.moveToPapers') }}</span></span>
         </button>
@@ -1337,7 +1352,7 @@ async function batchClearTags() {
           <span class="sheet-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-3.5L5 21V4a1 1 0 0 1 1-1zM9 10h6"/></svg></span>
           <span class="sheet-text"><span class="sheet-label">{{ t('library.removeFromBooklist') }}</span></span>
         </button>
-        <button class="sheet-row" @click="batchMoreAction(() => batchMoveKind())">
+        <button v-if="paperMode || settings.features.papers" class="sheet-row" @click="batchMoreAction(() => batchMoveKind())">
           <span class="sheet-ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h6"/></svg></span>
           <span class="sheet-text"><span class="sheet-label">{{ paperMode ? t('library.moveToBooks') : t('library.moveToPapers') }}</span></span>
         </button>

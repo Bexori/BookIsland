@@ -7,7 +7,7 @@ const dir='/tmp/lightread-global-ui';mkdirSync(dir,{recursive:true})
 const browser=await chromium.launch()
 const page=await browser.newPage({viewport:{width:360,height:800},isMobile:true,hasTouch:true})
 const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',()=>errors.push('Unexpected native dialog'))
-await page.addInitScript(()=>!localStorage.getItem('lightread-settings') && localStorage.setItem('lightread-settings',JSON.stringify({version:15,readingMode:{lyric:{anchor:0.4}}})))
+await page.addInitScript(()=>!localStorage.getItem('bookisland-settings') && localStorage.setItem('bookisland-settings',JSON.stringify({version:15,readingMode:{lyric:{anchor:0.4}}})))
 try {
  await page.goto(base+'/#/settings?section=ai')
  await page.locator('#ai-provider').waitFor()

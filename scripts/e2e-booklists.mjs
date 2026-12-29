@@ -49,22 +49,22 @@ async function newPage(viewport = { width: 1280, height: 900 }, { booklists = tr
     window.__opened = []
     window.open = url => { window.__opened.push(url); return null }
     if (on) {
-      const s = JSON.parse(localStorage.getItem('lightread-settings') || '{}')
+      const s = JSON.parse(localStorage.getItem('bookisland-settings') || '{}')
       s.features = { ...(s.features ?? {}), recommendedBooklists: true }
-      localStorage.setItem('lightread-settings', JSON.stringify(s))
+      localStorage.setItem('bookisland-settings', JSON.stringify(s))
     }
   }, booklists)
   await page.route('**/*', async route => {
     const url = route.request().url()
     if (url.startsWith(base + '/')) return route.continue()
     const json = body => route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) })
-    if (url.startsWith('https://raw.githubusercontent.com/yzfly/LightRead/main/src/data/booklists/')) {
+    if (url.startsWith('https://raw.githubusercontent.com/Bexori/BookIsland/main/src/data/booklists/')) {
       if (!remoteIndex) return route.fulfill({ status: 404, body: 'not found' })
       if (url.endsWith('/index.json')) return json(remoteIndex)
       if (url.endsWith('/e2e-remote-list.json')) {
         return json({
           id: 'e2e-remote-list', title: '远程新书单', description: '远程更新带来的书单', curator: '测试', tags: ['测试'],
-          updated: remoteIndex.updated, source: { name: '轻阅编辑部', url: 'https://github.com/yzfly/LightRead', license: 'CC0-1.0' },
+          updated: remoteIndex.updated, source: { name: '书屿编辑部', url: 'https://github.com/yzfly/LightRead', license: 'CC0-1.0' },
           books: [{ title: 'Walden', author: 'Henry David Thoreau', year: 1854 }],
         })
       }
@@ -86,9 +86,9 @@ async function newPage(viewport = { width: 1280, height: 900 }, { booklists = tr
 
 async function setTheme(page, theme) {
   await page.evaluate(theme => {
-    const s = JSON.parse(localStorage.getItem('lightread-settings') || '{}')
+    const s = JSON.parse(localStorage.getItem('bookisland-settings') || '{}')
     s.appearance = theme
-    localStorage.setItem('lightread-settings', JSON.stringify(s))
+    localStorage.setItem('bookisland-settings', JSON.stringify(s))
   }, theme)
   await page.reload()
 }
@@ -219,7 +219,7 @@ try {
   assert.equal(await page.locator('.curated-card').count(), 2)
   // 远程不可用且缓存清掉后回到自带书单
   remoteIndex = null
-  await page.evaluate(() => localStorage.removeItem('lightread-curated-booklists'))
+  await page.evaluate(() => localStorage.removeItem('bookisland-curated-booklists'))
 
   // ---- 另一台设备: 导入分享的书单, 然后导入其中一本, 待找条目自动关联 ----
   remoteIndex = null

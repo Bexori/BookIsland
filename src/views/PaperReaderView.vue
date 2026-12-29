@@ -243,8 +243,8 @@ const pageDims = ref<Array<{ w: number; h: number }>>([])
 const curScale = ref(1)
 /** Sumatra 风格虚拟缩放：适合页面、适合宽度或固定百分比。 */
 type PdfZoom = number | 'fit-page' | 'fit-width'
-const LEGACY_ZOOM_KEY = 'lightread-paper-zoom'
-const ZOOM_KEY = `lightread-pdf-zoom:${bookId}`
+const LEGACY_ZOOM_KEY = 'bookisland-paper-zoom'
+const ZOOM_KEY = `bookisland-pdf-zoom:${bookId}`
 const restoredZoom = restoreZoom()
 const zoomManual = ref(restoredZoom !== null)
 const zoom = ref<PdfZoom>(restoredZoom ?? (settings.pdfPrefs.fit === 'fitW' ? 'fit-width' : 'fit-page'))
@@ -2549,7 +2549,7 @@ interface MirPageData {
 }
 
 /** 右侧视图: 版式对照 (默认) / 段落列表 */
-const VIEW_KEY = 'lightread-paper-view'
+const VIEW_KEY = 'bookisland-paper-view'
 const viewMode = ref<'mirror' | 'cards'>(localStorage.getItem(VIEW_KEY) === 'cards' ? 'cards' : 'mirror')
 const effectiveMode = computed(() => viewMode.value)
 
@@ -3023,7 +3023,7 @@ const rightTab = ref<'translate' | 'agent' | null>(null)
 const translateOpen = computed(() => rightTab.value === 'translate')
 
 /* ---- 分栏拖拽: 右栏宽度可调, 持久化 ---- */
-const RIGHTW_KEY = 'lightread-paper-rightw'
+const RIGHTW_KEY = 'bookisland-paper-rightw'
 const rightW = ref(parseFloat(localStorage.getItem(RIGHTW_KEY) ?? '') || 0)
 const rightPaneStyle = computed(() =>
   rightW.value > 0 ? { flex: `0 0 ${rightW.value}px` } : { flex: '0 0 42%' },

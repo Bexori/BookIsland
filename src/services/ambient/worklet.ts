@@ -7,12 +7,12 @@
  */
 import { ambientDsp, type SynthKind, type SynthParams } from './dsp.ts'
 
-export const PROCESSOR_NAME = 'lightread-ambient'
+export const PROCESSOR_NAME = 'bookisland-ambient'
 
 /** Worklet 模块源码 (导出供单测检查) */
 export function workletSource(): string {
   return `const DSP = (${ambientDsp.toString()})();
-class LightReadAmbientProcessor extends AudioWorkletProcessor {
+class BookIslandAmbientProcessor extends AudioWorkletProcessor {
   constructor(options) {
     super();
     const o = (options && options.processorOptions) || {};
@@ -38,7 +38,7 @@ class LightReadAmbientProcessor extends AudioWorkletProcessor {
     return this.alive;
   }
 }
-registerProcessor('${PROCESSOR_NAME}', LightReadAmbientProcessor);
+registerProcessor('${PROCESSOR_NAME}', BookIslandAmbientProcessor);
 `
 }
 

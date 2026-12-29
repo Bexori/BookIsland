@@ -21,9 +21,13 @@ const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 
 function foliatePaginatorFork(): Plugin {
   const fork = fileURLToPath(new URL('./src/vendor/foliate/paginator.js', import.meta.url))
   return {
-    name: 'lightread:foliate-paginator-fork',
+    name: 'bookisland:foliate-paginator-fork',
     enforce: 'pre',
     resolveId(source, importer) {
+      if (source === 'foliate-js/comic-book.js' || source === './comic-book.js' && importer && /[\\/]foliate-js[\\/]view\.js(?:\?|$)/.test(importer))
+        return fileURLToPath(new URL('./src/vendor/foliate/comic-book.js', import.meta.url))
+      if (source === 'foliate-js/fixed-layout.js' || source === './fixed-layout.js' && importer && /[\\/]foliate-js[\\/]view\.js(?:\?|$)/.test(importer))
+        return fileURLToPath(new URL('./src/vendor/foliate/fixed-layout.js', import.meta.url))
       if (source === 'foliate-js/paginator.js') return fork
       if (source === './paginator.js' && importer
         && /[\\/]foliate-js[\\/]view\.js(?:\?|$)/.test(importer)) return fork
@@ -38,7 +42,7 @@ export default defineConfig({
     __APP_ARCH__: JSON.stringify(process.env.TAURI_ENV_ARCH || ''),
     __APP_PLATFORM__: JSON.stringify(process.env.TAURI_ENV_PLATFORM || 'web'),
     // 模拟器验收的遥控通道 (src/services/e2eDriver.ts); 不设就是空串, 模块不进产物
-    __E2E_DRIVER__: JSON.stringify(process.env.LIGHTREAD_E2E_DRIVER || ''),
+    __E2E_DRIVER__: JSON.stringify(process.env.BOOKISLAND_E2E_DRIVER || ''),
   },
   plugins: [...(mobile ? [mobileUi()] : []), nativeLicenses(undefined, { desktopFonts: !mobile }), foliatePaginatorFork(), legacyRegexRewrite(), vue(), VitePWA({
     // 桌面/移动端 (Tauri) 资源都在本地, 不需要 PWA 离线缓存; Windows WebView2
@@ -59,11 +63,11 @@ export default defineConfig({
       runtimeCaching: [{
         urlPattern: /\/assets\/zh-lexicon-[\w-]+\.txt$/,
         handler: 'CacheFirst',
-        options: { cacheName: 'lightread-zh-lexicon', expiration: { maxEntries: 2 } },
+        options: { cacheName: 'bookisland-zh-lexicon', expiration: { maxEntries: 2 } },
       }, {
         urlPattern: /\/assets\/concepts-[\w-]+\.json$/,
         handler: 'CacheFirst',
-        options: { cacheName: 'lightread-concepts', expiration: { maxEntries: 2 } },
+        options: { cacheName: 'bookisland-concepts', expiration: { maxEntries: 2 } },
       }],
     },
     manifest: {

@@ -6,7 +6,7 @@ import type { PackManifest } from './pack.ts'
 
 export const BUILTIN_MANIFEST: PackManifest = {
   "version": 1,
-  "baseUrl": "https://lightread-assets.jiangshu.ai/ambient/v1/",
+  "baseUrl": "https://assets.bookisland.invalid/ambient/v1/",
   "items": [
     {
       "id": "rain-window",

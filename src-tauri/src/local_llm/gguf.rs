@@ -168,7 +168,7 @@ mod tests {
     }
 
     fn write(name: &str, bytes: &[u8]) -> std::path::PathBuf {
-        let path = std::env::temp_dir().join(format!("lightread-gguf-{}-{name}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("bookisland-gguf-{}-{name}", std::process::id()));
         std::fs::write(&path, bytes).unwrap();
         path
     }

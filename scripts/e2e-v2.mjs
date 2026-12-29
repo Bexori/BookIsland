@@ -8,7 +8,7 @@ const browser = await chromium.launch()
 const context = await browser.newContext({viewport:{width:392,height:850},deviceScaleFactor:1,hasTouch:true,isMobile:true,locale:'zh-CN'})
 const page = await context.newPage()
 const errors=[];page.on('pageerror',e=>errors.push(e.message))
-await page.addInitScript(()=>localStorage.setItem('lightread-language','zh'))
+await page.addInitScript(()=>localStorage.setItem('bookisland-language','zh'))
 const shot=async name=>page.screenshot({path:`${out}/${name}.png`,animations:'disabled'})
 const reveal=async()=>{await page.evaluate(()=>document.querySelector('.content')?.dispatchEvent(new MouseEvent('click',{bubbles:true})));if(!await page.locator('.dock').isVisible())await page.mouse.click(196,350)}
 try {

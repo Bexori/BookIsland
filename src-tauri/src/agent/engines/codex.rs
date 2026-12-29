@@ -295,7 +295,7 @@ pub fn run(
     "id": 1,
     "method": "initialize",
     "params": {
-      "clientInfo": { "name": "lightread", "title": "LightRead", "version": env!("CARGO_PKG_VERSION") },
+      "clientInfo": { "name": "bookisland", "title": "LightRead", "version": env!("CARGO_PKG_VERSION") },
       "capabilities": { "experimentalApi": false }
     }
   }))?;

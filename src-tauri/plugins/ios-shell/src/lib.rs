@@ -7,7 +7,7 @@ use tauri::{
   Manager, Runtime,
 };
 
-tauri::ios_plugin_binding!(init_plugin_lightread_shell);
+tauri::ios_plugin_binding!(init_plugin_bookisland_shell);
 
 pub struct Shell<R: Runtime>(PluginHandle<R>);
 
@@ -19,9 +19,9 @@ impl<R: Runtime> Shell<R> {
 }
 
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
-  Builder::new("lightread-shell")
+  Builder::new("bookisland-shell")
     .setup(|app, api| {
-      let handle = api.register_ios_plugin(init_plugin_lightread_shell)?;
+      let handle = api.register_ios_plugin(init_plugin_bookisland_shell)?;
       app.manage(Shell(handle));
       Ok(())
     })

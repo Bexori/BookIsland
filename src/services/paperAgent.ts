@@ -7,7 +7,7 @@ interface PaperAgentTestBridge {
 
 declare global {
   interface Window {
-    __LIGHTREAD_PAPER_AGENT_TEST_BRIDGE__?: PaperAgentTestBridge
+    __BOOKISLAND_PAPER_AGENT_TEST_BRIDGE__?: PaperAgentTestBridge
   }
 }
 
@@ -74,7 +74,7 @@ export interface AgentWorksheetTurnBinding {
 const TEXT_CHUNK_SIZE = 512 * 1024
 
 function testBridge(): PaperAgentTestBridge | undefined {
-  return typeof window === 'undefined' ? undefined : window.__LIGHTREAD_PAPER_AGENT_TEST_BRIDGE__
+  return typeof window === 'undefined' ? undefined : window.__BOOKISLAND_PAPER_AGENT_TEST_BRIDGE__
 }
 
 /** Native in production; an explicit in-page bridge exists only for browser contract tests. */

@@ -9,7 +9,7 @@ try {
     const { clearLegacyUiCaches } = await import('/src/mobile/services/nativeCacheCleanup.ts')
     const url = new URL('/qa-offline-asset', location.href).href
     const entries = {
-      'lightread-ambient-v1': 'downloaded recording',
+      'bookisland-ambient-v1': 'downloaded recording',
       'other-offline-resources': 'retained data',
       'workbox-precache-v2-old-ui': 'obsolete interface',
       'workbox-runtime-old-ui': 'obsolete runtime',
@@ -24,7 +24,7 @@ try {
     return remaining
   })
   assert.deepEqual(result, {
-    'lightread-ambient-v1': 'downloaded recording',
+    'bookisland-ambient-v1': 'downloaded recording',
     'other-offline-resources': 'retained data',
   })
   console.log('PASS real Cache Storage retains recording/data bytes and removes only legacy UI; repeated cleanup is safe')

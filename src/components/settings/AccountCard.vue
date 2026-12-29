@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 设置 → 账号与同步 → 轻阅账号.
+ * 设置 → 账号与同步 → 书屿账号.
  * 未登录: 说明同步什么 → 邮箱 → 验证码 (两步, 输满 6 位自动提交); 已登录: 身份卡 + 退出 / 注销.
  * e2e 依赖: 文本框名 /邮箱/ /验证码/、按钮「发送验证码」「退出登录」、已登录卡片 .conn-card 含邮箱.
  */
@@ -9,6 +9,7 @@ import { useSettings } from '../../stores/settings'
 import { syncNow, syncState } from '../../services/sync'
 import {
   accountState,
+  accountApiBase,
   deleteAccount,
   isLoggedIn,
   logout,
@@ -216,7 +217,8 @@ const WHAT_SYNCS = ['account.what.progress', 'account.what.notes', 'account.what
   <div class="account">
     <p class="muted">{{ t('account.serviceNotice') }}</p>
     <!-- 已登录: 身份卡 -->
-    <template v-if="loggedIn">
+    <p v-if="!accountApiBase()" class="muted">{{ t('services.accountUnavailable') }}</p>
+    <template v-else-if="loggedIn">
       <div class="conn-card account-id">
         <span class="avatar" aria-hidden="true">{{ avatarLetter }}</span>
         <div class="id-text">

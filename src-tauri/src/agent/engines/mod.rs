@@ -193,7 +193,7 @@ fn trusted_prompt(message: &str, current_paper: &Path) -> String {
 }
 
 fn verify_snapshot_revision(current_paper: &Path, expected: &str) -> Result<(), String> {
-  let raw = fs::read(current_paper.join(".lightread-manifest.json"))
+  let raw = fs::read(current_paper.join(".bookisland-manifest.json"))
     .map_err(|error| format!("read paper snapshot manifest: {error}"))?;
   let manifest: serde_json::Value = serde_json::from_slice(&raw)
     .map_err(|error| format!("parse paper snapshot manifest: {error}"))?;

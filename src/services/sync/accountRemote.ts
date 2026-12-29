@@ -1,5 +1,5 @@
 /**
- * 轻阅账号同步后端 (sync.jiangshu.ai, 接口见 docs/account-api.md).
+ * 书屿账号同步后端 (sync.jiangshu.ai, 接口见 docs/account-api.md).
  * 只存各设备的 SyncDoc, 不存书籍文件 (supportsFiles = false).
  * 这里也放账号接口共用的请求与错误映射 (account.ts 复用), 本模块不依赖 vue / pinia, 可在 node 里测试.
  * 走全局 fetch: 服务端 CORS 为 `*`, 不能走 net.ts 的 fetchRemote (网页版会绕到用户的 CORS 代理).

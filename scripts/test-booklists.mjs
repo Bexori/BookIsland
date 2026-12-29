@@ -197,8 +197,8 @@ test('share helpers: file name, douban link, find query, year label', () => {
 // ---- 推荐书单 ----
 
 const validList = () => ({
-  id: 'demo-list', title: '示例', description: 'd', curator: '轻阅编辑部', tags: ['a'], updated: '2026-10-06',
-  source: { name: '轻阅编辑部', url: 'https://github.com/yzfly/LightRead', license: 'CC0-1.0' },
+  id: 'demo-list', title: '示例', description: 'd', curator: '书屿编辑部', tags: ['a'], updated: '2026-10-06',
+  source: { name: '书屿编辑部', url: 'https://github.com/yzfly/LightRead', license: 'CC0-1.0' },
   books: [{ title: 'Walden', author: 'Henry David Thoreau', year: 1854 }],
 })
 

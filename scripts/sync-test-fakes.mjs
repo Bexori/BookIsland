@@ -1,4 +1,4 @@
-// 同步测试共用的内存假对象: 假书库 (LibraryStorage)、假 WebDAV 服务器、假轻阅账号服务器.
+// 同步测试共用的内存假对象: 假书库 (LibraryStorage)、假 WebDAV 服务器、假书屿账号服务器.
 import { createWebdavRemote } from '../src/services/sync/webdavRemote.ts'
 import assert from 'node:assert/strict'
 import { createAccountRemote } from '../src/services/sync/accountRemote.ts'
@@ -195,7 +195,7 @@ export function createFakeDav(base = 'https://dav.example.com/remote.php/dav') {
   }
 }
 
-// ---- 假轻阅账号服务器 (行为对齐 docs/account-api.md) ----
+// ---- 假书屿账号服务器 (行为对齐 docs/account-api.md) ----
 export function createFakeAccountServer(base = 'https://sync.test') {
   const users = new Map() // id → { id, email, createdAt }
   const sessions = new Map() // token → { userId, deviceName }

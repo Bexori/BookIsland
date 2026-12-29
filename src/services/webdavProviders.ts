@@ -2,7 +2,7 @@
  * WebDAV 服务商: 设置页「选一下、填账号密码、点连接」的数据与连接校验.
  *
  * 只收录地址固定的服务商 (核实来源见 docs/sync.md「WebDAV 服务商」), 其余走「自建 / 其他」填地址.
- * 网页版: 坚果云 / Koofr 不支持浏览器跨域, 请求经轻阅同步服务 (sync-server 的 /v1/webdav/<id>/) 原样中转,
+ * 网页版: 坚果云 / Koofr 不支持浏览器跨域, 请求经书屿同步服务 (sync-server 的 /v1/webdav/<id>/) 原样中转,
  * 由 net.ts 在发请求时改写地址; settings.webdavUrl 仍存真实地址, 桌面 / 安卓原生请求直连.
  */
 export type WebdavProviderId = 'jianguoyun' | 'koofr' | 'selfhosted' | 'other'
@@ -60,6 +60,7 @@ export function detectProvider(url: string, saved = ''): WebdavProviderId {
  * 网页版的中转地址: 地址属于需要中转的服务商时返回 `<api>/v1/webdav/<id>/<相对路径>`, 否则 null.
  */
 export function webdavRelayUrl(url: string, apiBase: string): string | null {
+  if (!apiBase.trim()) return null
   for (const p of WEBDAV_PROVIDERS) {
     if (!p.relay || !p.url) continue
     const rest = relativeTo(p.url, url)

@@ -177,7 +177,7 @@ const QWEN3_TTS: ModelSpec = ModelSpec {
 /// 通义千问 Qwen3.5 (Apache-2.0): 阅读助手 (问书 / 解读 / 翻译) 的本机对话模型, 按设备分三档 (device::chat_tier)。
 /// 选型与量化取自 pocketpal-ai-zh 的中文预设: 1B 以下用 Q4_K_M (小模型对量化误差更敏感), 2B 以上用 Q4_0 (ARM 处理器上更快)。
 /// 只取文字部分 (不带视觉的 mmproj)。大小与摘要取自 Hugging Face unsloth/Qwen3.5-*-GGUF 的固定提交 (ModelScope 同一文件, 2026-11-14 核对)。
-/// 2026-11-14 用轻阅绑定的 llama.cpp 在 t9 (8 核 x86, 4 线程) 实测 0.8B 约 43 token/秒; K30 Pro 上的速度见 device::chat_tier。
+/// 2026-11-14 用书屿绑定的 llama.cpp 在 t9 (8 核 x86, 4 线程) 实测 0.8B 约 43 token/秒; K30 Pro 上的速度见 device::chat_tier。
 /// 轻量: 4GB 手机也能跑, 回答较粗
 const QWEN35_08B: ModelSpec = ModelSpec {
     id: "qwen3.5-0.8b-q4",
@@ -946,7 +946,7 @@ pub async fn local_llm_speak(
 async fn run_engine_task<T: Send + 'static>(task: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
     let (tx, rx) = tokio::sync::oneshot::channel();
     std::thread::Builder::new()
-        .name("lightread-llm".into())
+        .name("bookisland-llm".into())
         .stack_size(8 << 20)
         .spawn(move || {
             let _ = tx.send(std::panic::catch_unwind(std::panic::AssertUnwindSafe(task)));
@@ -966,7 +966,7 @@ fn schedule_idle_unload() {
     if WATCHING.swap(true, Ordering::SeqCst) {
         return;
     }
-    let spawned = std::thread::Builder::new().name("lightread-llm-idle".into()).spawn(|| {
+    let spawned = std::thread::Builder::new().name("bookisland-llm-idle".into()).spawn(|| {
         loop {
             std::thread::sleep(std::time::Duration::from_secs(20));
             // 两个都要问到 (不能短路): 各自空闲够久就各自释放
@@ -991,7 +991,7 @@ mod tests {
     static BUSY_TESTS: Mutex<()> = Mutex::new(());
 
     fn temp_root() -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("lightread-llm-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("bookisland-llm-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+echo 'Original-project mirror publishing is disabled for BookIsland.' >&2
+exit 2
 # 用本机已登录的 GitCode CLI 把已公开的 GitHub Release 镜像到 GitCode (langgpt/LightRead)。
 # CI 的 mirror-gitcode job 需要 GITCODE_TOKEN; 没配时发版后在本机跑这个脚本 (幂等, 可重复执行)。
 #

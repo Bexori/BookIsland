@@ -56,7 +56,7 @@ export async function importFontFile(file: File): Promise<CustomFont> {
   const format = sniffFontFormat(bytes)
   if (!format) throw new NotAFontError(file.name)
   try {
-    await new FontFace('lightread-font-check', bytes.slice().buffer).load()
+    await new FontFace('bookisland-font-check', bytes.slice().buffer).load()
   } catch {
     throw new NotAFontError(file.name)
   }
@@ -152,7 +152,7 @@ let webDb: Promise<IDBDatabase> | undefined
 /** value: 写入; null: 删除; 省略: 读取 */
 function webFont(mode: IDBTransactionMode, key: string, value?: Uint8Array | null): Promise<unknown> {
   webDb ??= new Promise((resolve, reject) => {
-    const request = indexedDB.open('lightread-mobile-fonts', 1)
+    const request = indexedDB.open('bookisland-mobile-fonts', 1)
     request.onupgradeneeded = () => request.result.createObjectStore('files')
     request.onsuccess = () => resolve(request.result)
     request.onerror = () => { webDb = undefined; reject(request.error) }

@@ -18,8 +18,9 @@ import { marked } from 'marked'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const OUT = join(ROOT, process.argv.includes('--out') ? process.argv[process.argv.indexOf('--out') + 1] : 'site-dist')
-export const SITE = 'https://code.jiangshu.ai/LightRead/'
-const REPO_BLOB = 'https://github.com/yzfly/LightRead/blob/main/'
+export const SITE = process.env.BOOKISLAND_SITE_URL || ''
+if (!SITE || new URL(SITE).hostname.endsWith('jiangshu.ai')) throw new Error('Configure your own BOOKISLAND_SITE_URL before building the website.')
+const REPO_BLOB = 'https://github.com/Bexori/BookIsland/blob/main/'
 
 /** 仓库路径 → 站内路径。顺序即侧栏顺序 */
 const PAGES = [
@@ -185,7 +186,7 @@ function sideNav(current) {
 function pageHtml(page, md, versions) {
   const { html } = render(md, page)
   const h1 = (md.match(/^#\s+(.+)$/m)?.[1] ?? page.nav).replace(/[*`]/g, '').trim()
-  const desc = summary(md) || `轻阅 LightRead ${page.nav}`
+  const desc = summary(md) || `书屿 LightRead ${page.nav}`
   const home = posix.relative(posix.dirname(page.out), '') || '.'
   const url = SITE + page.out
   const mdName = posix.basename(page.out).replace(/\.html$/, '.md')
@@ -200,8 +201,8 @@ function pageHtml(page, md, versions) {
     description: desc,
     inLanguage: page.lang ?? 'zh-CN',
     url,
-    isPartOf: { '@type': 'WebSite', name: '轻阅 LightRead', url: SITE },
-    about: { '@type': 'SoftwareApplication', name: 'LightRead 轻阅', softwareVersion: versions.desktop, url: SITE },
+    isPartOf: { '@type': 'WebSite', name: '书屿 LightRead', url: SITE },
+    about: { '@type': 'SoftwareApplication', name: 'BookIsland 书屿', softwareVersion: versions.desktop, url: SITE },
     encoding: { '@type': 'MediaObject', encodingFormat: 'text/markdown', contentUrl: SITE + posix.join(posix.dirname(page.out), mdName) },
   }
   return `<!doctype html>
@@ -209,13 +210,13 @@ function pageHtml(page, md, versions) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>${esc(h1)} · 轻阅 LightRead</title>
+<title>${esc(h1)} · 书屿 LightRead</title>
 <meta name="description" content="${esc(desc)}">
 <link rel="canonical" href="${esc(url)}">
 <link rel="alternate" type="text/markdown" href="${esc(mdName)}" title="Markdown 原文">
 <link rel="icon" href="${home}/favicon.svg" type="image/svg+xml">
 <meta name="theme-color" content="#0066cf">
-<meta property="og:title" content="${esc(h1)} · 轻阅 LightRead">
+<meta property="og:title" content="${esc(h1)} · 书屿 LightRead">
 <meta property="og:description" content="${esc(desc)}">
 <meta property="og:type" content="article">
 <meta property="og:url" content="${esc(url)}">
@@ -226,11 +227,11 @@ function pageHtml(page, md, versions) {
 <body>
 <div class="ambient" aria-hidden="true"><i></i><i></i><i></i></div>
 <header class="nav"><div class="wrap"><div class="nav-bar glass">
-  <a class="brand" href="${home}/"><img src="${home}/favicon.svg" alt="" width="28" height="28">轻阅 <small>LightRead</small></a>
+  <a class="brand" href="${home}/"><img src="${home}/favicon.svg" alt="" width="28" height="28">书屿 <small>LightRead</small></a>
   <nav class="nav-links" aria-label="主导航">
     <a class="hide-sm" href="${home}/#features">功能</a>
     <a href="${home}/manual/">手册</a>
-    <a class="hide-sm" href="https://github.com/yzfly/LightRead">GitHub</a>
+    <a class="hide-sm" href="https://github.com/Bexori/BookIsland">GitHub</a>
     <a class="nav-cta" href="${home}/#download">下载</a>
   </nav>
 </div></div></header>
@@ -249,8 +250,8 @@ ${next ? `<a class="next" href="${esc(rel(next))}"><small>下一篇</small>${esc
 </div>
 <script>if (matchMedia('(max-width: 900px)').matches) document.querySelector('.side details').removeAttribute('open')</script>
 <footer><div class="wrap"><div class="glass">
-  <span>轻阅 LightRead · AGPL-3.0 开源 · 桌面 v${esc(versions.desktop)} · App v${esc(versions.app)}</span>
-  <nav aria-label="页脚"><a href="${home}/">主页</a><a href="${home}/manual/">使用手册</a><a href="https://github.com/yzfly/LightRead/issues">反馈</a><a href="${home}/llms.txt">llms.txt</a></nav>
+  <span>书屿 LightRead · AGPL-3.0 开源 · 桌面 v${esc(versions.desktop)} · App v${esc(versions.app)}</span>
+  <nav aria-label="页脚"><a href="${home}/">主页</a><a href="${home}/manual/">使用手册</a><a href="https://github.com/Bexori/BookIsland/issues">反馈</a><a href="${home}/llms.txt">llms.txt</a></nav>
 </div></div></footer>
 </body>
 </html>

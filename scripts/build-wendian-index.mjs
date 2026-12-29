@@ -33,12 +33,12 @@ const opt = (name, fallback) => {
   const i = args.indexOf(name)
   return i >= 0 && args[i + 1] ? args[i + 1] : fallback
 }
-const CACHE = opt('--cache', join(tmpdir(), 'lightread-wendian-index-cache'))
+const CACHE = opt('--cache', join(tmpdir(), 'bookisland-wendian-index-cache'))
 const OUT = opt('--out', join(root, 'src/data/wendian-index.json'))
 const DELAY = Math.max(1000, Number(opt('--delay', '1100')))
 const SITE = 'https://wendian.dicomp.net/'
 const OPENCC_TS = 'https://raw.githubusercontent.com/BYVoid/OpenCC/master/data/dictionary/TSCharacters.txt'
-const USER_AGENT = 'LightReadIndexBot/1.0 (+https://github.com/yzfly/LightRead; offline catalog index, <=1 req/s)'
+const USER_AGENT = 'BookIslandIndexBot/1.0 (+https://github.com/Bexori/BookIsland; offline catalog index, <=1 req/s)'
 mkdirSync(CACHE, { recursive: true })
 
 // ---------------------------------------------------------------- 抓取 (缓存 + 限速 + 退避重试)

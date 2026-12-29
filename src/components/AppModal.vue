@@ -4,7 +4,7 @@ import { t } from '../i18n'
 import { useRouter } from 'vue-router'
 import { isTauri } from '../storage/types'
 
-const props = defineProps<{ title: string; description?: string; initialFocus?: string; wide?: boolean }>()
+const props = defineProps<{ title: string; description?: string; initialFocus?: string; wide?: boolean; desktop?: boolean; size?: 'small' | 'medium' | 'large' }>()
 const router = useRouter()
 const emit = defineEmits<{ close: [] }>()
 const panel = ref<HTMLElement>()
@@ -17,7 +17,7 @@ let removeNavigationGuard: (() => void) | undefined
 let closeWatcher: { destroy(): void } | undefined
 let removeAndroidBack: (() => void) | undefined
 let disposed = false
-const focusable = () => [...(panel.value?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), [href], [tabindex="0"]') ?? [])].filter(el => el.getClientRects().length)
+const focusable = () => [...(panel.value?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [href], [tabindex="0"]') ?? [])].filter(el => el.getClientRects().length)
 function keydown(event: KeyboardEvent) {
   if (mask.value?.inert) return
   // Do not let reader shortcuts run behind an open choice / confirmation panel.
@@ -83,8 +83,8 @@ onBeforeUnmount(() => {
 
 <template>
   <Teleport to="body">
-    <div ref="mask" class="modal-mask app-modal-mask" data-app-modal @keydown="keydown" @click.self="emit('close')">
-      <section ref="panel" class="app-modal" :class="{ wide }" role="dialog" aria-modal="true" :aria-labelledby="titleId" :aria-describedby="description ? `${titleId}-desc` : undefined" tabindex="-1">
+    <div ref="mask" class="modal-mask app-modal-mask" :class="{'app-modal-mask--desktop':desktop}" data-app-modal @keydown="keydown" @click.self="emit('close')">
+      <section ref="panel" class="app-modal" :class="[{ wide, 'app-modal--desktop': desktop }, desktop ? 'app-modal--'+(size||'medium') : '']" role="dialog" aria-modal="true" :aria-labelledby="titleId" :aria-describedby="description ? `${titleId}-desc` : undefined" tabindex="-1">
         <header class="app-modal-header">
           <div><h2 :id="titleId">{{ title }}</h2><p v-if="description" :id="`${titleId}-desc`">{{ description }}</p></div>
           <button type="button" class="app-modal-close" :aria-label="t('common.close')" @click="emit('close')">
@@ -113,4 +113,8 @@ onBeforeUnmount(() => {
   .app-modal-mask { padding-top: var(--lr-safe-top); }
   .app-modal { width: 100%; max-height: calc(90vh - var(--lr-safe-top)); max-height: calc(90dvh - var(--lr-safe-top)); border-radius: var(--radius-xl) var(--radius-xl) 0 0; border-bottom: 0; padding-left: var(--lr-safe-left); padding-right: var(--lr-safe-right); padding-bottom: var(--lr-safe-bottom); }
 }
+.app-modal--desktop{width:min(720px,calc(100vw - 48px));max-height:calc(100dvh - 64px);border-radius:12px;padding:0;border:1px solid var(--border)}
+.app-modal--desktop.app-modal--small{width:min(480px,calc(100vw - 48px))}.app-modal--desktop.app-modal--large{width:min(880px,calc(100vw - 48px))}
+.app-modal--desktop .app-modal-header{padding:20px 24px;align-items:center}.app-modal--desktop .app-modal-close{width:32px;height:32px;background:transparent}.app-modal--desktop .app-modal-body{padding:24px}.app-modal--desktop .app-modal-footer{padding:16px 24px;background:var(--surface)}
+.app-modal-mask.app-modal-mask--desktop{align-items:center;justify-content:center;padding:24px}
 </style>

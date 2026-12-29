@@ -3,7 +3,7 @@
  *  - 下载了本机翻译模型 (桌面 / Android, services/localLlm.ts): 在本机翻译, 不联网、不计次数;
  *    本机实测太慢而又有在线通道时改用在线, 本机翻译出错时也回退到在线;
  *  - 在「设置 → AI 助手」配了自己的服务 (非内置试用通道): 直接用自己的 Key, 不限次数;
- *  - 否则走内置通道 /v1/translate: 需要登录轻阅账号, 每个账号每天有免费次数 (服务端计数);
+ *  - 否则走内置通道 /v1/translate: 需要登录书屿账号, 每个账号每天有免费次数 (服务端计数);
  *  - Android App 另外列出本机能处理文字的应用 (谷歌翻译、有道等), 选中文字直接交给它们, 不需要 Key。
  */
 import { accountState, clearLocalLogin, isLoggedIn } from './account'
@@ -29,7 +29,7 @@ type OnlineRoute = Exclude<TranslateRoute, 'local'>
 function onlineRoute(): OnlineRoute {
   const s = useSettings()
   if (s.aiProvider !== 'trial' && aiConfigured()) return 'own'
-  return isLoggedIn() ? 'account' : 'login'
+  return TRIAL_BASE_URL && isLoggedIn() ? 'account' : 'login'
 }
 
 /** 这次翻译走哪条路: 本机模型 / 自己的服务 / 账号额度 / 需要先登录 */
@@ -107,7 +107,7 @@ export async function* translateText(req: TranslateRequest, opts: TranslateOptio
       opts.onRoute?.(route)
     }
   }
-  if (route === 'login') throw new TranslateError('login', 'login required')
+  if (route === 'login') throw new TranslateError('login', TRIAL_BASE_URL ? 'login required' : 'Configure your own AI service in Settings.')
   if (route === 'own') {
     yield* chatStream(translateMessages(req), opts.signal, { temperature: 0.3, maxTokens: translateMaxTokens(req.text) })
     return
@@ -146,7 +146,7 @@ export async function* translateText(req: TranslateRequest, opts: TranslateOptio
   }
 }
 
-// ---- Android: 交给本机翻译应用 (src-tauri/android/MainActivity.kt 的 LightReadShare) ----
+// ---- Android: 交给本机翻译应用 (src-tauri/android/MainActivity.kt 的 BookIslandShare) ----
 
 export interface TextApp {
   label: string
@@ -160,7 +160,7 @@ interface TextAppBridge {
 }
 
 function bridge(): TextAppBridge | null {
-  return (globalThis as { LightReadShare?: TextAppBridge }).LightReadShare ?? null
+  return (globalThis as { BookIslandShare?: TextAppBridge }).BookIslandShare ?? null
 }
 
 /** 本机能处理选中文字的应用; 非 Android 或旧版 App 返回空 */

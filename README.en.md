@@ -16,6 +16,8 @@ It retains the original project's library, ebook, PDF, and annotation features, 
 
 - **Listening across pages:** adjustments to playback sessions and reader lifecycle, allowing playback to continue while navigating within the app.
 - **Reading and listening positions:** separate reading progress and listening bookmarks, with improvements to reopening books and returning to the spoken passage.
+- **Manual migration:** library packages include previews, content deduplication, reading/listening positions and portable settings. See [migration details](docs/manual-migration.md).
+- **Your own cloud backups:** configure a WebDAV server for scheduled snapshots, per-device retention and previewed restores. The app must remain running. See [backup details](docs/cloud-backup.md).
 - **Speech services:** MiMo and custom TTS configuration, saved profiles, connection checks, and previews. Custom services need to match a supported API protocol.
 - **Playback controls:** adjustments to the home player and reader panel to reduce duplicate controls.
 - **Failure feedback:** additional notices for speech-service failures and engine fallback.
@@ -66,3 +68,7 @@ Thanks to the original author, contributors, and open-source components that pro
 ## License
 
 This project retains the [AGPL-3.0-or-later](LICENSE) license. Follow the applicable license terms when using, modifying, or distributing it.
+
+## Independent identity and services
+
+The current source uses com.bexori.bookisland and fresh storage, without automatically migrating or deleting old data. Hosted accounts, shared AI and recording packs are unconfigured by default. Local features and user-configured AI, TTS and WebDAV remain available. Published older packages may differ. See [identity and service details](docs/independent-identity.md).

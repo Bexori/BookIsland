@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import AppSelect from '../components/AppSelect.vue'
 /**
- * 互传: 在自己的设备间发送文字 / 链接 / 文件 (轻阅账号或 WebDAV), 或用取件码临时传给任何设备.
+ * 互传: 在自己的设备间发送文字 / 链接 / 文件 (书屿账号或 WebDAV), 或用取件码临时传给任何设备.
  * 设计见 docs/device-transfer.md. 深链 #/transfer?code=123456 直接取件.
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -26,7 +26,8 @@ const settings = useSettings()
 const initialCode = typeof route.query.code === 'string' ? codeFromLink(route.query.code) : null
 /** 设置 → 功能 里关闭互传时: 只显示说明与「开启互传」, 不收取、不联网 */
 const enabled = computed(() => settings.features.transfer)
-const tab = ref<'devices' | 'drop'>(initialCode ? 'drop' : 'devices')
+const accountAvailable = !!accountApiBase()
+const tab = ref<'devices' | 'drop'>(initialCode && accountAvailable ? 'drop' : 'devices')
 
 // ---- 我的设备 ----
 
@@ -112,10 +113,8 @@ function onComposerKey(e: KeyboardEvent, send: () => void) {
   }
 }
 
-function goLogin() {
-  router.push('/settings').then(() => {
-    setTimeout(() => document.getElementById('settings-sync')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 250)
-  })
+function goConnectDrive() {
+  void router.push({ path: '/settings', query: { section: 'sync', page: 'sync' } })
 }
 
 // ---- 取件码 ----
@@ -238,9 +237,10 @@ onBeforeUnmount(() => {
     </div>
 
     <template v-else>
+
     <div class="segmented tabs" role="group" :aria-label="t('transfer.title')">
       <button type="button" :class="{ active: tab === 'devices' }" :aria-pressed="tab === 'devices'" @click="tab = 'devices'">{{ t('transfer.tabDevices') }}</button>
-      <button type="button" :class="{ active: tab === 'drop' }" :aria-pressed="tab === 'drop'" @click="tab = 'drop'">{{ t('transfer.tabDrop') }}</button>
+      <button v-if="accountAvailable" type="button" :class="{ active: tab === 'drop' }" :aria-pressed="tab === 'drop'" @click="tab = 'drop'">{{ t('transfer.tabDrop') }}</button>
     </div>
 
     <!-- 我的设备 -->
@@ -252,8 +252,8 @@ onBeforeUnmount(() => {
         <p class="empty-title">{{ t('transfer.setupTitle') }}</p>
         <p class="setup-desc">{{ t('transfer.setupDesc') }}</p>
         <div class="empty-actions">
-          <button type="button" class="btn btn-primary" @click="goLogin">{{ t('transfer.goLogin') }}</button>
-          <button type="button" class="btn" @click="tab = 'drop'">{{ t('transfer.useDrop') }}</button>
+          <button type="button" class="btn btn-primary" @click="goConnectDrive">{{ t('transfer.goLogin') }}</button>
+          <button v-if="accountAvailable" type="button" class="btn" @click="tab = 'drop'">{{ t('transfer.useDrop') }}</button>
         </div>
       </div>
 

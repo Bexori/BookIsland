@@ -25,13 +25,13 @@ export const books = [
   ['好奇心手册', 'STAY CURIOUS', '#d6ad6c', '#493d30', '科学'],
 ]
 export function cover([title, subtitle, bg, fg], i) {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="660" viewBox="0 0 480 660"><rect width="480" height="660" fill="${bg}"/><rect x="24" y="24" width="432" height="612" fill="none" stroke="${fg}" opacity=".4"/><text x="52" y="83" fill="${fg}" font-size="14" letter-spacing="4">LIGHTREAD / ${String(i + 1).padStart(2, '0')}</text><path d="M52 390 Q150 ${240 + i * 15} 240 390 T428 390 M52 415 Q150 ${265 + i * 15} 240 415 T428 415 M52 440 Q150 ${290 + i * 15} 240 440 T428 440" fill="none" stroke="${fg}" stroke-width="2" opacity=".55"/><text x="52" y="191" fill="${fg}" font-family="serif" font-size="${title.length > 6 ? 42 : 49}">${title}</text><text x="54" y="233" fill="${fg}" font-size="13" letter-spacing="2">${subtitle}</text><text x="52" y="568" fill="${fg}" font-family="sans-serif" font-size="17">轻阅 · 示例读物</text><text x="52" y="597" fill="${fg}" font-size="11" letter-spacing="2">A LITTLE TIME FOR YOURSELF</text></svg>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="660" viewBox="0 0 480 660"><rect width="480" height="660" fill="${bg}"/><rect x="24" y="24" width="432" height="612" fill="none" stroke="${fg}" opacity=".4"/><text x="52" y="83" fill="${fg}" font-size="14" letter-spacing="4">LIGHTREAD / ${String(i + 1).padStart(2, '0')}</text><path d="M52 390 Q150 ${240 + i * 15} 240 390 T428 390 M52 415 Q150 ${265 + i * 15} 240 415 T428 415 M52 440 Q150 ${290 + i * 15} 240 440 T428 440" fill="none" stroke="${fg}" stroke-width="2" opacity=".55"/><text x="52" y="191" fill="${fg}" font-family="serif" font-size="${title.length > 6 ? 42 : 49}">${title}</text><text x="54" y="233" fill="${fg}" font-size="13" letter-spacing="2">${subtitle}</text><text x="52" y="568" fill="${fg}" font-family="sans-serif" font-size="17">书屿 · 示例读物</text><text x="52" y="597" fill="${fg}" font-size="11" letter-spacing="2">A LITTLE TIME FOR YOURSELF</text></svg>`
 }
 export function epub(title) {
   return zipSync({
     mimetype: strToU8('application/epub+zip'),
     'META-INF/container.xml': strToU8('<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container" version="1.0"><rootfiles><rootfile full-path="content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>'),
-    'content.opf': strToU8(`<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">demo-${title}</dc:identifier><dc:title>${title}</dc:title><dc:creator>轻阅 · 示例读物</dc:creator><dc:language>zh</dc:language></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="text" href="text.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="text"/></spine></package>`),
+    'content.opf': strToU8(`<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">demo-${title}</dc:identifier><dc:title>${title}</dc:title><dc:creator>书屿 · 示例读物</dc:creator><dc:language>zh</dc:language></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="text" href="text.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="text"/></spine></package>`),
     'nav.xhtml': strToU8('<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>目录</title></head><body><nav epub:type="toc"><ol><li><a href="text.xhtml">第一章 让阅读留下痕迹</a></li></ol></nav></body></html>'),
     'text.xhtml': strToU8(`<html xmlns="http://www.w3.org/1999/xhtml"><head><title>${title}</title></head><body><h2>第一章 让阅读留下痕迹</h2>${[...paragraphs, ...paragraphs].map(p => `<p>${p}</p>`).join('')}</body></html>`),
   })
@@ -39,7 +39,7 @@ export function epub(title) {
 export const paper = [
   ['Reading to Understand', '为理解而阅读'],
   ['A practical guide to attention, memory and reflection', '关于注意力、记忆与反思的实践指南'],
-  ['LightRead demo document', '轻阅演示文档'],
+  ['LightRead demo document', '书屿演示文档'],
   ['Abstract', '摘要'],
   ['Reading becomes useful when new ideas connect with what we already know. This demonstration document presents a simple workflow: focus on one question, connect the main concepts, and return to the text after a pause.', '当新的想法与已有知识建立联系时，阅读便有了意义。本文介绍一种简单的方法：聚焦一个问题，联系主要概念，稍作停顿后再回到原文。'],
   ['1. Read with a question', '1. 带着问题阅读'],
@@ -48,7 +48,7 @@ export const paper = [
   ['Highlight a small number of useful concepts. Explain each one in your own words, then connect it to an experience or another idea. Notes are most helpful when they preserve both the argument and your questions.', '标记少量有用的概念。用自己的话解释，再将它与一段经历或另一个想法联系起来。好的笔记既保存论证，也留下自己的疑问。'],
   ['3. Return and reflect', '3. 回顾与反思'],
   ['Close the book and recall the main point. Later, revisit the passages you could not explain. Reading history helps you return to a book; reflection helps you return to an idea.', '合上书，回忆主要观点。过一段时间，再读那些还解释不清的段落。阅读记录让你回到一本书，反思让你回到一个想法。'],
-  ['Original sample text for the LightRead feature tour. Not a research publication.', '轻阅功能演示原创示例文本，并非研究论文。'],
+  ['Original sample text for the LightRead feature tour. Not a research publication.', '书屿功能演示原创示例文本，并非研究论文。'],
 ]
 
 /** 生成封面并把 12 本示例书、书单、48 天阅读记录写进应用 (需 Vite 开发服务的 /src 模块) */
@@ -68,7 +68,7 @@ export async function seedDemoLibrary(context, page) {
     const storage = await getStorage()
     const ids = []
     for (const [i, b] of data.entries()) {
-      const id = await storage.addBook({ title: b.title, author: '轻阅 · 示例读物', format: 'epub', fileName: `${b.title}.epub`, tags: [b.tag], addedAt: Date.now() - i * 86400000, lastReadAt: Date.now() - i * 3600000, progress: [0.36, 0.68, 0.12, 0, 0.82, 0.23, 0, 1, 0.17, 0.52, 0, 0.09][i], source: 'README 示例' }, new Blob([new Uint8Array(b.file)]), new Blob([new Uint8Array(b.cover)], { type: 'image/png' }))
+      const id = await storage.addBook({ title: b.title, author: '书屿 · 示例读物', format: 'epub', fileName: `${b.title}.epub`, tags: [b.tag], addedAt: Date.now() - i * 86400000, lastReadAt: Date.now() - i * 3600000, progress: [0.36, 0.68, 0.12, 0, 0.82, 0.23, 0, 1, 0.17, 0.52, 0, 0.09][i], source: 'README 示例' }, new Blob([new Uint8Array(b.file)]), new Blob([new Uint8Array(b.cover)], { type: 'image/png' }))
       ids.push(id)
     }
     const list = await storage.createBooklist('给自己一点阅读时间')

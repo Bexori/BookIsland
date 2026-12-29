@@ -27,7 +27,7 @@ export function planVersion(root, platform, version, androidCode) {
     assert.equal(androidCode, undefined, '--android-code applies only to app releases')
     const pkg = json('package.json'), lock = json('package-lock.json'), conf = json('src-tauri/tauri.conf.json')
     const toml = load('src-tauri/Cargo.toml'), cargoLock = load('src-tauri/Cargo.lock')
-    const block = cargoLock.match(/\[\[package\]\]\r?\nname = "lightread"\r?\nversion = "([^"]+)"/)
+    const block = cargoLock.match(/\[\[package\]\]\r?\nname = "bookisland"\r?\nversion = "([^"]+)"/)
     const rust = toml.match(/^version = "([^"]+)"/m)
     assert.ok(block && rust, 'Cannot find Rust package version')
     for (const current of [lock.version, lock.packages?.['']?.version, conf.version, block[1], rust[1]]) assert.equal(current, pkg.version, 'Desktop versions are inconsistent; resolve before bumping')
@@ -37,7 +37,7 @@ export function planVersion(root, platform, version, androidCode) {
     updatedLock.version = version; updatedLock.packages[''].version = version
     changes.set('package-lock.json', JSON.stringify(updatedLock, null, 2) + '\n')
     changes.set('src-tauri/Cargo.toml', toml.replace(/^(version = ")[^"]+"/m, '$1' + version + '"'))
-    changes.set('src-tauri/Cargo.lock', cargoLock.replace(/(\[\[package\]\]\r?\nname = "lightread"\r?\nversion = ")[^"]+"/, '$1' + version + '"'))
+    changes.set('src-tauri/Cargo.lock', cargoLock.replace(/(\[\[package\]\]\r?\nname = "bookisland"\r?\nversion = ")[^"]+"/, '$1' + version + '"'))
   } else {
     const android = json('src-tauri/tauri.android.conf.json'), ios = json('src-tauri/tauri.ios.conf.json')
     assert.ok(newer(version, android.version) && newer(version, ios.version), 'New app version must increase for Android and iOS')

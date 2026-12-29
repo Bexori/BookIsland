@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "app": {
     "windows": [
       {
@@ -47,10 +47,10 @@
         "rank": "Alternate",
         "mimeType": "application/x-mobipocket-ebook",
         "contentTypes": [
-          "com.yzfly.lightread.mobi"
+          "com.bexori.bookisland.mobi"
         ],
         "exportedType": {
-          "identifier": "com.yzfly.lightread.mobi",
+          "identifier": "com.bexori.bookisland.mobi",
           "conformsTo": [
             "public.data",
             "public.content"
@@ -67,10 +67,10 @@
         "rank": "Alternate",
         "mimeType": "application/x-fictionbook+xml",
         "contentTypes": [
-          "com.yzfly.lightread.fb2"
+          "com.bexori.bookisland.fb2"
         ],
         "exportedType": {
-          "identifier": "com.yzfly.lightread.fb2",
+          "identifier": "com.bexori.bookisland.fb2",
           "conformsTo": [
             "public.data",
             "public.content"
@@ -86,10 +86,10 @@
         "rank": "Alternate",
         "mimeType": "application/vnd.comicbook+zip",
         "contentTypes": [
-          "com.yzfly.lightread.cbz"
+          "com.bexori.bookisland.cbz"
         ],
         "exportedType": {
-          "identifier": "com.yzfly.lightread.cbz",
+          "identifier": "com.bexori.bookisland.cbz",
           "conformsTo": [
             "public.data",
             "public.content"
@@ -106,10 +106,10 @@
         "rank": "Alternate",
         "mimeType": "image/vnd.djvu",
         "contentTypes": [
-          "com.yzfly.lightread.djvu"
+          "com.bexori.bookisland.djvu"
         ],
         "exportedType": {
-          "identifier": "com.yzfly.lightread.djvu",
+          "identifier": "com.bexori.bookisland.djvu",
           "conformsTo": [
             "public.data",
             "public.content"

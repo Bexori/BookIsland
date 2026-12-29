@@ -34,7 +34,7 @@ let base = process.env.E2E_BASE
 if (!base) {
   const env = { ...process.env }
   delete env.TAURI_ENV_PLATFORM
-  delete env.LIGHTREAD_UI
+  delete env.BOOKISLAND_UI
   const buildCommand = commandFor('npx', ['vite', 'build', '--logLevel', 'warn'], env)
   const build = spawnSync(buildCommand.file, buildCommand.args, { stdio: 'inherit', env })
   if (build.status !== 0) throw new Error('网页版构建失败')

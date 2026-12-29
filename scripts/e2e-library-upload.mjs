@@ -125,7 +125,7 @@ try {
     // Seed private sources through IndexedDB so this runs against production
     // bundles too; no dependency on Vite exposing source modules.
     const db = await new Promise((resolve, reject) => {
-      const request = indexedDB.open('lightread')
+      const request = indexedDB.open('bookisland')
       request.onsuccess = () => resolve(request.result)
       request.onerror = () => reject(request.error)
     })
@@ -240,7 +240,7 @@ try {
 
   await openUpload()
   await chooseOption(page, dialog.locator('.upload-field .app-select-trigger'), seeded.readonlyId)
-  await dialog.getByRole('alert').filter({ hasText: '这个书库暂不支持从轻阅上传' }).waitFor()
+  await dialog.getByRole('alert').filter({ hasText: '这个书库暂不支持从书屿上传' }).waitFor()
   assert.equal(await dialog.locator('input[type=file]').count(), 0)
   assert.equal(await dialog.getByRole('button', { name: '开始上传（0）', exact: true }).isDisabled(), true)
   assert.equal(requests.length, 6, 'Read-only catalog must not receive uploads')

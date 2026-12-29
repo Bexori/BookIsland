@@ -1,10 +1,12 @@
 import { unzip } from 'fflate'
 import { t } from '../../i18n'
+import { isUpstreamService } from '../../services/servicePolicy.ts'
 import catalog from '../data/font-catalog.json'
 import { fetchRemote } from '../../services/net'
 import { saveFontResource, type CustomFont } from './fonts'
 
-export const FONT_RESOURCES = catalog
+// Hosted archives are not mirrored by BookIsland yet; manual font import remains available.
+export const FONT_RESOURCES = catalog.filter(font => !isUpstreamService(font.url))
 export type FontResource = typeof catalog[number]
 export const fontResourceFile = (font: FontResource) => `catalog-${font.id}-${font.version.replace(/[^a-zA-Z0-9.-]/g, '-')}.${font.fontFile.split('.').at(-1)}`
 export function installedResource(font: FontResource, installed: CustomFont[]) {

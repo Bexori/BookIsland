@@ -78,6 +78,7 @@ export function bookMetaFrom(meta: BookMeta): BookMetaVal {
   setOpt(v, 'description', meta.description)
   setOpt(v, 'language', meta.language)
   setOpt(v, 'source', meta.source)
+  setOpt(v, 'readingStatus', meta.readingStatus)
   return v
 }
 
@@ -411,6 +412,8 @@ export function mergeDocs(docs: SyncDoc[], ctx: { deviceId: string; now: number 
   if (self?.app !== undefined) out.app = self.app
   const readingLog = mergeReadingLog(...docs.map(d => d.readingLog))
   if (readingLog) out.readingLog = readingLog
+  const listeningLog = mergeReadingLog(...docs.map(d => d.listeningLog))
+  if (listeningLog) out.listeningLog = listeningLog
   const settings = mergeSettingRegs(...docs.map(d => d.settings))
   if (settings) out.settings = settings
   return structuredClone(out)

@@ -34,6 +34,7 @@ const props = defineProps<{
   effectiveFlow: 'paginated' | 'scrolled'
   /** 固定版式 (漫画 / 版式 EPUB) */
   fixedLayout: boolean
+  curlNote?: string
   /** 竖屏单栏滚动锁定生效中 */
   portraitLocked: boolean
   /** 带读 (歌词) 临时改成了单栏滚动, 结束后恢复保存的版式 */
@@ -104,10 +105,11 @@ function onLetterSpacing(e: Event) {
 }
 
 // ---- 页面: 高亮保存的选择, 临时约束只影响说明与可用状态 ----
-const flowChoice = computed(() => reader.flow === 'paginated' ? 'paginated' : reader.continuousScroll ? 'continuous' : 'chapter')
-const flows = ['paginated', 'chapter', 'continuous'] as const
+const flowChoice = computed(() => reader.flow === 'paginated' ? reader.pageTurn === 'curl' ? 'curl' : 'paginated' : reader.continuousScroll ? 'continuous' : 'chapter')
+const flows = ['curl', 'paginated', 'chapter', 'continuous'] as const
 function setFlow(value: typeof flows[number]) {
-  reader.flow = value === 'paginated' ? 'paginated' : 'scrolled'
+  reader.flow = value === 'paginated' || value === 'curl' ? 'paginated' : 'scrolled'
+  reader.pageTurn = value === 'curl' ? 'curl' : 'smooth'
   if (value !== 'paginated') reader.continuousScroll = value === 'continuous'
 }
 const flowHint = computed(() => props.portraitLocked
@@ -136,7 +138,7 @@ const moreTextSummary = computed(() => [
 ].join(' · '))
 
 // ---- 「更多」折叠: 按设备记住展开状态 (只是便利, 读不到就收起) ----
-const MORE_KEY = 'lightread-typography-more'
+const MORE_KEY = 'bookisland-typography-more'
 function loadMore(): { text: boolean } {
   try {
     const v = JSON.parse(localStorage.getItem(MORE_KEY) || 'null')
@@ -217,6 +219,20 @@ let systemFontsLoading = false
         <span class="tp-label">{{ t('reader.margin') }}</span>
         <input v-model.number="reader.gap" type="range" min="2" max="16" step="1" :aria-label="t('reader.margin')" />
         <span class="tp-value">{{ reader.gap }}%</span>
+      </div>
+      <div class="set-row">
+        <span class="tp-label">{{ t('reader.fontWeight') }}</span>
+        <AppSelect :model-value="reader.fontWeight ?? 0" :aria-label="t('reader.fontWeight')" @update:model-value="reader.fontWeight = Number($event)">
+          <option :value="0">{{ t('reader.originalTypography') }}</option>
+          <option :value="400">{{ t('reader.weightNormal') }}</option><option :value="500">{{ t('reader.weightMedium') }}</option><option :value="600">{{ t('reader.weightSemibold') }}</option><option :value="700">{{ t('reader.weightBold') }}</option>
+        </AppSelect>
+      </div>
+      <div class="set-row">
+        <span class="tp-label">{{ t('reader.paragraphSpacing') }}</span>
+        <AppSelect :model-value="reader.paragraphSpacing ?? -1" :aria-label="t('reader.paragraphSpacing')" @update:model-value="reader.paragraphSpacing = Number($event)">
+          <option :value="-1">{{ t('reader.originalTypography') }}</option>
+          <option v-for="value in [0,0.4,0.8,1,1.2,1.5,2]" :key="value" :value="value">{{ value }} em</option>
+        </AppSelect>
       </div>
       <div v-if="!fixedLayout" class="set-row">
         <span class="tp-label">{{ t('reader.writingMode') }}</span>
@@ -322,11 +338,15 @@ let systemFontsLoading = false
     <!-- 页面: 版式设置只在这里修改 -->
     <section v-show="activeSection === 'page'" class="tp-group" role="tabpanel" id="typo-section-page" aria-labelledby="typo-tab-page" data-section="page" :aria-label="t('reader.groupPage')">
       <h3 class="tp-title">{{ t('reader.groupPage') }}</h3>
+      <p v-if="curlNote" class="tp-flow-hint" role="status">{{ curlNote }}</p>
       <template v-if="!fixedLayout">
         <div class="tp-flows" role="group" :aria-label="t('reader.flow')">
           <button v-for="flow in flows" :key="flow" type="button" :class="{ active: flowChoice === flow }" :aria-pressed="flowChoice === flow" @click="setFlow(flow)">
             <svg width="44" height="30" viewBox="0 0 44 30" fill="none" stroke="currentColor" aria-hidden="true">
-              <template v-if="flow === 'paginated'">
+              <template v-if="flow === 'curl'">
+                <path d="M8 2h27v26H8z"/><path d="M35 2C17 6 39 17 17 28" stroke-width="1.6"/><path d="M13 8h9M13 13h9M13 18h6" opacity=".5"/>
+              </template>
+              <template v-else-if="flow === 'paginated'">
                 <rect x="1" y="1" width="20" height="28" rx="2"/><rect x="23" y="1" width="20" height="28" rx="2"/>
                 <path d="M5 7h12M5 11h12M5 15h12M27 7h12M27 11h12M27 15h12" opacity=".5"/>
               </template>
@@ -344,11 +364,12 @@ let systemFontsLoading = false
         <div class="set-row">
           <span class="tp-label">{{ t('reader.columns') }}</span>
           <div class="seg" role="group" :aria-label="t('reader.columns')">
-            <button v-for="col in (['auto', 1, 2] as const)" :key="col" type="button" :disabled="effectiveFlow === 'scrolled'" :class="{ active: reader.maxColumnCount === col }" :aria-pressed="reader.maxColumnCount === col" @click="reader.maxColumnCount = col">
+            <button v-for="col in (['auto', 1, 2] as const)" :key="col" type="button" :disabled="effectiveFlow === 'scrolled' || flowChoice === 'curl'" :class="{ active: reader.maxColumnCount === col }" :aria-pressed="reader.maxColumnCount === col" @click="reader.maxColumnCount = col">
               {{ t(col === 'auto' ? 'reader.autoColumns' : col === 1 ? 'reader.singleColumn' : 'reader.twoColumns') }}
             </button>
           </div>
         </div>
+        <p v-if="flowChoice === 'curl'" class="set-note" role="note">{{ t('reader.curlSingleColumn') }}</p>
         <p v-if="effectiveFlow === 'scrolled'" class="set-note" role="note">{{ t('reader.scrolledSingleColumn') }}</p>
         <p v-else-if="modes.forceSingleColumn.value" class="set-note" role="note">{{ t('reader.forcedSingleColumn') }}</p>
         <div class="tp-portrait">
@@ -381,7 +402,7 @@ let systemFontsLoading = false
           <LocalModelPack compact />
         </template>
       </template>
-      <div class="tp-portrait">
+      <div v-if="flowChoice !== 'paginated'" class="tp-portrait">
         <span>{{ t('reader.oneHandTurn') }}<small>{{ t('reader.oneHandTurnHint') }}</small></span>
         <button type="button" class="tp-switch" role="switch" :aria-checked="settings.oneHandTurn" :aria-label="t('reader.oneHandTurn')" @click="settings.oneHandTurn = !settings.oneHandTurn"><span aria-hidden="true" /></button>
       </div>
@@ -525,7 +546,7 @@ let systemFontsLoading = false
 }
 .tp-flows {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
 }
 .tp-flows button {

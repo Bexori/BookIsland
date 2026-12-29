@@ -1,9 +1,9 @@
-name = "lightread-ai"
+name = "bookisland-ai"
 main = "src/index.js"
 compatibility_date = "2026-07-01"
-# 2026-10-05 起部署在 jiangshu 账号 (旧 lightread-ai.lightread.workers.dev 在另一账号, 仍服务旧版客户端)
+# 2026-10-05 起部署在 jiangshu 账号 (旧 bookisland-ai.lightread.workers.dev 在另一账号, 仍服务旧版客户端)
 workers_dev = false
-routes = [{ pattern = "lightread-ai.jiangshu.ai", custom_domain = true }]
+routes = []
 
 # 密钥不入库:
 #   npx wrangler secret put SILICONFLOW_KEY   (硅基流动, 试用通道与点睛阅读的上游)
@@ -11,13 +11,13 @@ routes = [{ pattern = "lightread-ai.jiangshu.ai", custom_domain = true }]
 
 [[d1_databases]]
 binding = "DB"
-database_name = "lightread-ai-usage"
-database_id = "b4038007-bed6-41e4-9513-490f0333b722"
+database_name = "bookisland-ai-usage"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
 
 # 划词翻译校验轻阅账号会话 (GET /v1/me); 没有绑定时退回公网 https://sync.jiangshu.ai
 [[services]]
 binding = "ACCOUNT"
-service = "lightread-sync"
+service = "bookisland-sync"
 
 [vars]
 # 试用通道每日次数 (设备 / IP 两个维度, 超出返回 429)

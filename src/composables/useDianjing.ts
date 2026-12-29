@@ -165,11 +165,11 @@ export function useDianjing(opts: UseDianjingOptions) {
   const channel = (): DjChannel | null => {
     const mode = prefs.value.channel
     const provider = providerById(settings.aiProvider)
-    const own = provider.id !== 'trial' && provider.id !== LOCAL_AI_PROVIDER && aiConfigured() && !settings.aiBaseUrl.startsWith(TRIAL_BASE_URL)
+    const own = provider.id !== 'trial' && provider.id !== LOCAL_AI_PROVIDER && aiConfigured() && (!TRIAL_BASE_URL || !settings.aiBaseUrl.startsWith(TRIAL_BASE_URL))
     const ownChannel: DjChannel = { kind: 'own', baseUrl: settings.aiBaseUrl, apiKey: settings.aiApiKey, model: settings.aiModel }
     if (mode === 'own') return own ? ownChannel : null
     if (mode === 'auto' && own) return ownChannel
-    return { kind: 'builtin', baseUrl: TRIAL_BASE_URL }
+    return TRIAL_BASE_URL ? { kind: 'builtin', baseUrl: TRIAL_BASE_URL } : null
   }
 
   const view = () => opts.getView()

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import BookCover from './BookCover.vue'
+import { bookStatus } from '../../services/bookStatus'
 import { computed, onBeforeUnmount, ref } from 'vue'
 import type { BookMeta } from '../../storage/index.ts'
 import { formatLabelOf } from '../../services/plainText.ts'
@@ -69,6 +70,7 @@ const ariaLabel = computed(() => {
 /* compact 的书名 / 元信息: 短书名; 「12% · 作者」, 读完显示「读完」, 未读不显示进度 */
 const displayTitle = computed(() => (props.compact ? shortTitle(props.book.title) : props.book.title))
 const metaProgress = computed(() => {
+  if (props.book.readingStatus && props.book.readingStatus !== 'auto') return t('v2.shelf.' + bookStatus(props.book))
   const p = progress.value
   if (p == null || p <= 0) return ''
   return p >= 99 ? t('library.finished') : `${p}%`

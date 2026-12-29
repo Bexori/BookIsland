@@ -6,7 +6,7 @@
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { tapZone, createDoubleTap, DOUBLE_TAP_MS } from '../src/services/readerTapZone.ts'
+import { tapZone, createDoubleTap, DOUBLE_TAP_MS, swipeAxis } from '../src/services/readerTapZone.ts'
 
 const land = { width: 1200, height: 800, portrait: false, autoReading: false }
 const port = { width: 390, height: 840, portrait: true, autoReading: false }
@@ -129,4 +129,13 @@ test('turn direction: left / right follow the page, prev / next follow reading o
   assert.equal(turnDirection(zoneTurn('next', false), japaneseVertical), 'prev')
   assert.equal(turnDirection(zoneTurn('prev', false), japaneseVertical), 'next')
   assert.equal(turnDirection(zoneTurn('next', false), japaneseAsHorizontal), 'next')
+})
+
+test('horizontal paging locks only a dominant horizontal gesture and ignores jitter',()=>{
+ assert.equal(swipeAxis(4,5),null)
+ assert.equal(swipeAxis(-80,10),'horizontal')
+ assert.equal(swipeAxis(80,-10),'horizontal')
+ assert.equal(swipeAxis(5,-80),'vertical')
+ assert.equal(swipeAxis(-5,80),'vertical')
+ assert.equal(swipeAxis(50,50),'vertical')
 })

@@ -12,9 +12,9 @@ page.setDefaultTimeout(10000)
 const errors = [], checks = []
 page.on('pageerror', e => errors.push(e.message))
 await page.addInitScript(() => {
-  const s = JSON.parse(localStorage.getItem('lightread-settings') || '{}')
+  const s = JSON.parse(localStorage.getItem('bookisland-settings') || '{}')
   s.features = { ...s.features, recommendedBooklists: true }
-  localStorage.setItem('lightread-settings', JSON.stringify(s))
+  localStorage.setItem('bookisland-settings', JSON.stringify(s))
 })
 // Local search and bundled curated lists are real; remote failure is deterministic.
 await page.route('**/*', r => r.request().url().startsWith(base + '/') ? r.continue() : r.abort())

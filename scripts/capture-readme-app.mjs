@@ -20,13 +20,13 @@ try {
   })
   // Android 原生壳注入的桥 (MainActivity.kt) 在浏览器里不存在; 提供同名空实现, 让「音量键翻页」等 App 专属设置按真机显示
   await context.addInitScript(() => {
-    window.LightReadInsets = { get: () => '{"top":0,"right":0,"bottom":0,"left":0}', setBarsDark() {}, setImmersive() {}, setKeepScreenOn() {}, setVolumeKeys() {} }
+    window.BookIslandInsets = { get: () => '{"top":0,"right":0,"bottom":0,"left":0}', setBarsDark() {}, setImmersive() {}, setKeepScreenOn() {}, setVolumeKeys() {} }
   })
   await context.route('**/*', route => route.request().url().startsWith(base + '/') ? route.continue() : route.abort())
   const page = await context.newPage()
   page.on('pageerror', e => errors.push(e.message))
   await page.goto(base)
-  await page.evaluate(() => localStorage.setItem('lightread-settings', JSON.stringify({
+  await page.evaluate(() => localStorage.setItem('bookisland-settings', JSON.stringify({
     version: 14, language: 'zh', appearance: 'light', usageStats: false, dailyGoalMinutes: 30,
     reader: { fontSize: 19, lineHeight: 1.9, maxColumnCount: 1, theme: 'sepia' },
     dianjing: { level: 'basic', density: 'normal' },

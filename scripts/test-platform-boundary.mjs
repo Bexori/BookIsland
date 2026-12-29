@@ -7,8 +7,8 @@ import { uiTarget, mobileUi } from '../vite.platform.ts'
 const root = fileURLToPath(new URL('../', import.meta.url)).replaceAll('\\', '/').replace(/\/$/, '')
 test('desktop target wins over preview preference; mobile requires an explicit build target', () => {
   assert.equal(uiTarget({}), 'desktop')
-  assert.equal(uiTarget({LIGHTREAD_UI:'mobile'}), 'mobile')
-  for (const platform of ['linux','windows','macos']) assert.equal(uiTarget({TAURI_ENV_PLATFORM:platform,LIGHTREAD_UI:'mobile'}),'desktop')
+  assert.equal(uiTarget({BOOKISLAND_UI:'mobile'}), 'mobile')
+  for (const platform of ['linux','windows','macos']) assert.equal(uiTarget({TAURI_ENV_PLATFORM:platform,BOOKISLAND_UI:'mobile'}),'desktop')
   for (const platform of ['android','ios']) assert.equal(uiTarget({TAURI_ENV_PLATFORM:platform}),'mobile')
 })
 test('App overrides reach shared imports and leave shared engines untouched', () => {

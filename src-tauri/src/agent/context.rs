@@ -13,7 +13,7 @@ use super::supervisor::AgentSupervisor;
 const AGENT_ROOT: &str = "paper-agents";
 const CURRENT_PAPER_DIR: &str = "current-paper";
 const PREVIOUS_PAPER_DIR: &str = ".previous-current-paper";
-const MANIFEST_FILE: &str = ".lightread-manifest.json";
+const MANIFEST_FILE: &str = ".bookisland-manifest.json";
 const MAX_TEXT_CHUNK_BYTES: usize = 1024 * 1024;
 const MAX_TEXT_BYTES: u64 = 512 * 1024 * 1024;
 const MAX_MARKDOWN_BYTES: usize = 16 * 1024 * 1024;
@@ -566,7 +566,7 @@ mod tests {
 
   fn temp_root(label: &str) -> PathBuf {
     let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
-    let path = std::env::temp_dir().join(format!("lightread-agent-{label}-{nonce}"));
+    let path = std::env::temp_dir().join(format!("bookisland-agent-{label}-{nonce}"));
     fs::create_dir_all(&path).unwrap();
     path
   }

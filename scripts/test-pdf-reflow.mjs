@@ -311,7 +311,7 @@ test('打开方式: 文字版默认电子书, 扫描版 / 论文 / 「总是原�
   assert.equal(pdfOpenView({ id: 'b1', kind: 'paper' }, 'original', kv), 'reflow', '论文也能手动切到电子书')
   assert.equal(defaultPdfView(book, 'auto', 'scan'), 'original')
   assert.equal(defaultPdfView(book, 'auto', 'sparse'), 'original')
-  mem.set('lightread-pdf-kind:b2', 'v0:text')
+  mem.set('bookisland-pdf-kind:b2', 'v0:text')
   assert.equal(cachedPdfKind('b2', kv), undefined, '旧版判定结果作废')
   forgetPdfView('b1', kv)
   assert.equal(pdfViewChoice('b1', kv), undefined)

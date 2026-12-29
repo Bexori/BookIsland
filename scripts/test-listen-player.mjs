@@ -892,10 +892,10 @@ test('pumpListenTimers releases due sleeps and sentence marks without waiting fo
 test('reportListenState tells the native shell once per change and survives a missing bridge', async () => {
   const { reportListenState, resetListenKeepAliveForTest } = await import('../src/mobile/services/listenKeepAlive.ts')
   resetListenKeepAliveForTest()
-  delete globalThis.LightReadListen
+  delete globalThis.BookIslandListen
   reportListenState('playing', '书', '第一章')
   const calls = []
-  globalThis.LightReadListen = { setState: (...args) => { calls.push(args); return 'ok' } }
+  globalThis.BookIslandListen = { setState: (...args) => { calls.push(args); return 'ok' } }
   try {
     reportListenState('playing', '书', '第一章')
     reportListenState('playing', '书', '第一章')
@@ -906,12 +906,23 @@ test('reportListenState tells the native shell once per change and survives a mi
     assert.deepEqual(calls, [
       ['playing', '书', '第一章'], ['playing', '书', '第二章'], ['paused', '书', '第二章'], ['stopped', '书', '第二章'],
     ])
-    assert.equal(typeof globalThis.__lightreadListenPump, 'function')
-    globalThis.LightReadListen = { setState: () => { throw new Error('old shell') } }
+    assert.equal(typeof globalThis.__bookislandListenPump, 'function')
+    globalThis.BookIslandListen = { setState: () => { throw new Error('old shell') } }
     resetListenKeepAliveForTest()
     reportListenState('playing', '书', '')
   } finally {
-    delete globalThis.LightReadListen
-    delete globalThis.__lightreadListenPump
+    delete globalThis.BookIslandListen
+    delete globalThis.__bookislandListenPump
   }
+})
+
+test('actual audio accounting excludes prebuffer and gaps, retains completed clip time and measures element playback',()=>{
+ const player=new ListenPlayer({onSentenceStart(){},onEnd(){}}),ctx={currentTime:0}
+ player.ctx=ctx;player.clips=[{start:10,end:20},{start:25,end:30}]
+ assert.equal(player.takeListeningSeconds(),0);ctx.currentTime=15;assert.equal(player.takeListeningSeconds(),5)
+ assert.equal(player.takeListeningSeconds(),0);ctx.currentTime=23;assert.equal(player.takeListeningSeconds(),5)
+ ctx.currentTime=28;assert.equal(player.takeListeningSeconds(),3);ctx.currentTime=30;assert.equal(player.takeListeningSeconds(),2)
+ player.clips=[];player.element={currentTime:0,playbackRate:2};assert.equal(player.takeListeningSeconds(),0)
+ player.element.currentTime=6;assert.equal(player.takeListeningSeconds(),3)
+ player.element=null;assert.equal(player.takeListeningSeconds(),0)
 })

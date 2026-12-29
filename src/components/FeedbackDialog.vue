@@ -9,7 +9,7 @@ import { toast } from '../services/toast'
 
 const emit = defineEmits<{ close: [] }>()
 
-const DRAFT_KEY = 'lightread-feedback-draft'
+const DRAFT_KEY = 'bookisland-feedback-draft'
 function loadDraftText(): string {
   try {
     return localStorage.getItem(DRAFT_KEY) ?? ''

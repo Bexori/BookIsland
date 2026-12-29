@@ -103,7 +103,7 @@
 
   /* 界面字体: 西文与数字用内置 Inter (按 unicode-range 只接管拉丁字符), 中文用各平台最好的界面黑体 —
      macOS 苹方 / 鸿蒙黑体 / MiSans / Windows「微软雅黑 UI」(比雅黑多了界面微调) / Linux 思源黑体 */
-  --font: 'LightRead UI', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'HarmonyOS Sans SC', 'MiSans',
+  --font: 'BookIsland UI', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'HarmonyOS Sans SC', 'MiSans',
     'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Source Han Sans SC', 'Segoe UI',
     'Helvetica Neue', Arial, sans-serif;
   /* 字号阶梯 (界面): 说明 12 / 次要 13 / 正文 14 / 强调 15 / 小标题 17 */
@@ -134,7 +134,7 @@
   --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
   /* 展示字体: 霞鹜文楷 (与 App 同源), 只用于 logo / 页面标题 / 大分区标题这些界面固定文案;
      正文和控件仍用系统无衬线, 小字号楷体不易读。字形子集只含界面词典里的字 (scripts/build-ui-font.sh) */
-  --font-display: 'LightRead Display', 'LXGW WenKai', 'Kaiti SC', 'STKaiti', 'KaiTi', var(--font);
+  --font-display: 'BookIsland Display', 'LXGW WenKai', 'Kaiti SC', 'STKaiti', 'KaiTi', var(--font);
 
   /* 页面骨架: 各页根容器的边距与标题, 手机断点下统一收窄 (见下方「尺寸层」) */
   --page-x: 28px;
@@ -241,7 +241,7 @@
 }
 
 @font-face {
-  font-family: 'LightRead UI';
+  font-family: 'BookIsland UI';
   src: url('../assets/fonts/inter-ui.woff2') format('woff2');
   font-weight: 100 900;
   font-style: normal;
@@ -252,7 +252,7 @@
 }
 
 @font-face {
-  font-family: 'LightRead Display';
+  font-family: 'BookIsland Display';
   src: url('../assets/fonts/lxgw-wenkai-ui.woff2') format('woff2');
   font-weight: 400;
   font-style: normal;

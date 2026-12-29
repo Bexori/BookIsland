@@ -36,6 +36,7 @@ interface BookRow {
   pinned_at: number | null
   kind: string | null
   no_sync: number | null
+  reading_status?: BookMeta['readingStatus']
   cloud_hash: string | null
 }
 
@@ -55,6 +56,7 @@ const rowToMeta = (r: BookRow): BookMeta => ({
   source: r.source ?? undefined,
   hasCover: !!r.has_cover,
   readingSeconds: r.reading_seconds ?? 0,
+  readingStatus: r.reading_status ?? 'auto',
   pinnedAt: r.pinned_at ?? undefined,
   kind: r.kind === 'paper' ? 'paper' : 'book',
   ...(r.no_sync ? { noSync: true } : {}),
@@ -78,6 +80,7 @@ const META_COLUMNS: Record<string, string> = {
   kind: 'kind',
   noSync: 'no_sync',
   cloudHash: 'cloud_hash',
+  readingStatus: 'reading_status',
 }
 
 export class TauriStorage implements LibraryStorage {
@@ -103,7 +106,7 @@ export class TauriStorage implements LibraryStorage {
     this.fs = fs
     this.root = getLibraryRoot().replace(/\/+$/, '')
     this.db = await Database.load(
-      this.root ? `sqlite:${this.root}/lightread.db` : 'sqlite:lightread.db')
+      this.root ? `sqlite:${this.root}/bookisland.db` : 'sqlite:bookisland.db')
 
     await this.db.execute(`
       CREATE TABLE IF NOT EXISTS books (
@@ -191,6 +194,7 @@ export class TauriStorage implements LibraryStorage {
       "ALTER TABLE books ADD COLUMN kind TEXT NOT NULL DEFAULT 'book'",
       'ALTER TABLE books ADD COLUMN no_sync INTEGER NOT NULL DEFAULT 0',
       'ALTER TABLE books ADD COLUMN cloud_hash TEXT',
+      "ALTER TABLE books ADD COLUMN reading_status TEXT NOT NULL DEFAULT 'auto'",
     ]) {
       await this.db.execute(ddl).catch(() => { /* 列已存在 */ })
     }
@@ -268,14 +272,14 @@ export class TauriStorage implements LibraryStorage {
     await this.db.execute(
       `INSERT INTO books (id, title, author, format, file_name, description, language,
         tags, added_at, last_read_at, location, progress, source, has_cover, kind,
-        reading_seconds, pinned_at, no_sync, cloud_hash)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
+        reading_seconds, pinned_at, no_sync, cloud_hash, reading_status)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`,
       [id, meta.title, meta.author, meta.format, meta.fileName,
         meta.description ?? null, meta.language ?? null, JSON.stringify(meta.tags),
         meta.addedAt, meta.lastReadAt ?? null, meta.location ?? null,
         meta.progress ?? null, meta.source ?? null, cover ? 1 : 0,
         meta.kind === 'paper' ? 'paper' : 'book',
-        Math.round(meta.readingSeconds ?? 0), meta.pinnedAt || null, meta.noSync ? 1 : 0, meta.cloudHash ?? null])
+        Math.round(meta.readingSeconds ?? 0), meta.pinnedAt || null, meta.noSync ? 1 : 0, meta.cloudHash ?? null, meta.readingStatus ?? 'auto'])
   }
 
   // ---- 同步: 书的内容由原生层读写 (src-tauri/src/library_files.rs), 不经过 WebView ----
@@ -711,10 +715,10 @@ export class TauriStorage implements LibraryStorage {
 }
 
 
-/** 目标文件夹是否已有轻阅书库 */
+/** 目标文件夹是否已有书屿书库 */
 export async function hasLibraryAt(root: string): Promise<boolean> {
   const fs = await import('@tauri-apps/plugin-fs')
-  return fs.exists(`${root.replace(/\/+$/, '')}/lightread.db`)
+  return fs.exists(`${root.replace(/\/+$/, '')}/bookisland.db`)
 }
 
 /**

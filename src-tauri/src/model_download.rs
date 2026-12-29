@@ -210,7 +210,7 @@ mod tests {
     #[test]
     fn partial_file_is_hashed_and_oversized_one_is_dropped() {
         use sha2::Digest;
-        let dir = std::env::temp_dir().join(format!("lightread-dl-{}", uuid::Uuid::new_v4()));
+        let dir = std::env::temp_dir().join(format!("bookisland-dl-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("part");
         std::fs::write(&path, b"abc").unwrap();

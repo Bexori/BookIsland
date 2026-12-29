@@ -87,7 +87,7 @@ export function buildReanswerPrompt(question: TenQuestionRecord): string {
 export function removeLegacyTenQuestionCache(paperId: string): void {
   try {
     for (let index = 0; index < 10; index += 1) {
-      localStorage.removeItem(`lightread-pai:${paperId}:q${index}`)
+      localStorage.removeItem(`bookisland-pai:${paperId}:q${index}`)
     }
   } catch { /* 无存储权限时不阻塞原生工作流 */ }
 }

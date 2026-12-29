@@ -3,7 +3,7 @@
  * 把已公开的 GitHub Release 镜像到 GitCode (国内下载源)。设置与用法见 docs/gitcode-mirror.md。
  *
  *   node scripts/mirror-gitcode.mjs release --repo yzfly/LightRead --tag v1.8.0 --dir release-assets \
- *     --title "LightRead 轻阅 v1.8.0" --notes-file notes.md --commit <sha> [--latest] [--dry-run]
+ *     --title "BookIsland 书屿 v1.8.0" --notes-file notes.md --commit <sha> [--latest] [--dry-run]
  *   node scripts/mirror-gitcode.mjs --self-test
  *
  * 环境变量: GITCODE_TOKEN (个人访问令牌, dry-run 可不填), GITCODE_USER (git 推送用户名, 默认取仓库 owner),
@@ -27,7 +27,7 @@ import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 
 export const SUMS = 'SHA256SUMS'
-const SIZES_MARKER = 'lightread-mirror-sizes'
+const SIZES_MARKER = 'bookisland-mirror-sizes'
 const REPO_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
 
@@ -484,10 +484,10 @@ async function selfTest() {
     const gitUrl = `file://${bare}`
 
     const assets = join(root, 'assets')
-    const files = { 'LightRead_9.9.9_amd64.AppImage': 'A'.repeat(4000), 'LightRead_v9.9.9_android_arm64.apk': 'apk-v1', 'LightRead_v9.9.9_android_arm64.apk.json': '{}' }
+    const files = { 'BookIsland_9.9.9_amd64.AppImage': 'A'.repeat(4000), 'BookIsland_v9.9.9_android_arm64.apk': 'apk-v1', 'BookIsland_v9.9.9_android_arm64.apk.json': '{}' }
     await writeAssets(assets, files)
     const summary = join(root, 'summary.md')
-    const common = { repo: 'o/r', tag: 'v9.9.9', dir: assets, title: 'LightRead 轻阅 v9.9.9', notes: 'Release notes', commit, latest: true, api: `${base}/api/v5`, web: base, gitUrl, token: 'tok', backoffMs: 1, tagWaitMs: 2000, tagPollMs: 20, cwd: src, log, summary }
+    const common = { repo: 'o/r', tag: 'v9.9.9', dir: assets, title: 'BookIsland 书屿 v9.9.9', notes: 'Release notes', commit, latest: true, api: `${base}/api/v5`, web: base, gitUrl, token: 'tok', backoffMs: 1, tagWaitMs: 2000, tagPollMs: 20, cwd: src, log, summary }
 
     // 1. dry-run 不产生任何写请求
     const dry = await mirrorRelease({ ...common, dryRun: true, token: '' })
@@ -497,16 +497,16 @@ async function selfTest() {
 
     // 2. 首次镜像: 推送 tag、创建 Release、带重试上传 (每次重试重新取 upload_url)、SHA256SUMS 最后
     state.fail.uploadUrl = 1
-    state.fail.put.set('LightRead_v9.9.9_android_arm64.apk', 2)
+    state.fail.put.set('BookIsland_v9.9.9_android_arm64.apk', 2)
     const first = await mirrorRelease(common)
     assert.equal(first.tagState, 'pushed')
     assert.equal(remoteTagCommit(gitUrl, 'v9.9.9'), commit)
     const stored = state.log.filter(l => l.startsWith('STORED ')).map(l => l.slice(7))
-    assert.deepEqual(stored, ['LightRead_v9.9.9_android_arm64.apk.json', 'LightRead_v9.9.9_android_arm64.apk', 'LightRead_9.9.9_amd64.AppImage', SUMS])
+    assert.deepEqual(stored, ['BookIsland_v9.9.9_android_arm64.apk.json', 'BookIsland_v9.9.9_android_arm64.apk', 'BookIsland_9.9.9_amd64.AppImage', SUMS])
     const release = state.releases.get('v9.9.9')
     assert.equal(release.release_status, 'latest')
     assert.equal(release.created_with_target, false)
-    assert.match(release.body, /^Release notes\n\n<!-- lightread-mirror-sizes \{"LightRead_9\.9\.9_amd64\.AppImage":4000,/)
+    assert.match(release.body, /^Release notes\n\n<!-- lightread-mirror-sizes \{"BookIsland_9\.9\.9_amd64\.AppImage":4000,/)
     // 每次 PUT 都用新取的签名地址 (假服务拒绝重复使用)
     assert.equal(state.usedTokens.size, state.log.filter(l => l.startsWith('PUT ')).length)
     assert.equal(state.log.filter(l => l.startsWith('PUT ')).length, 4 + 2)
@@ -520,12 +520,12 @@ async function selfTest() {
     assert.ok(!state.log.some(l => /^(POST|PATCH|PUT|DELETE) /.test(l)), `重跑不应写入: ${state.log}`)
 
     // 4. Android 修补: 本地 APK 与清单变化 → 先删旧清单, 删除并重传 APK, 再传新清单
-    await writeAssets(assets, { ...files, 'LightRead_v9.9.9_android_arm64.apk': 'apk-v2' })
+    await writeAssets(assets, { ...files, 'BookIsland_v9.9.9_android_arm64.apk': 'apk-v2' })
     state.log.length = 0
     const repair = await mirrorRelease(common)
-    assert.deepEqual(repair.repaired, ['LightRead_v9.9.9_android_arm64.apk'])
+    assert.deepEqual(repair.repaired, ['BookIsland_v9.9.9_android_arm64.apk'])
     assert.deepEqual(state.log.filter(l => l.startsWith('STORED ') || l.startsWith('DELETE ')).map(l => l.split(' ')[0]), ['DELETE', 'DELETE', 'STORED', 'STORED'])
-    assert.equal(state.files.get('v9.9.9/LightRead_v9.9.9_android_arm64.apk').toString(), 'apk-v2')
+    assert.equal(state.files.get('v9.9.9/BookIsland_v9.9.9_android_arm64.apk').toString(), 'apk-v2')
 
     // 5. 本地文件与清单不符时不做任何远端写入
     await writeFile(join(assets, 'stray.bin'), 'x')
@@ -533,7 +533,7 @@ async function selfTest() {
     await assert.rejects(mirrorRelease(common), /stray\.bin 不在 SHA256SUMS/)
     assert.equal(state.log.length, 0)
     await rm(join(assets, 'stray.bin'))
-    await writeFile(join(assets, 'LightRead_v9.9.9_android_arm64.apk.json'), 'tampered')
+    await writeFile(join(assets, 'BookIsland_v9.9.9_android_arm64.apk.json'), 'tampered')
     await assert.rejects(mirrorRelease(common), /与 SHA256SUMS 不一致/)
     await writeAssets(assets, files)
 

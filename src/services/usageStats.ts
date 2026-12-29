@@ -10,9 +10,9 @@
 import { useSettings } from '../stores/settings'
 import { isTauri } from '../storage/types'
 
-export const PING_ENDPOINT = 'https://sync.jiangshu.ai/v1/ping'
-const ID_KEY = 'lightread-install-id'
-const SENT_KEY = 'lightread-ping-sent'
+export const PING_ENDPOINT = ''
+const ID_KEY = 'bookisland-install-id'
+const SENT_KEY = 'bookisland-ping-sent'
 
 import { beijingDay, detectPlatform, isTestEnvironment, needsPing, type PingBody } from './usageStatsCore'
 import { markDjSent, pendingDj } from './usageCounters'
@@ -53,7 +53,7 @@ export function resetInstallId(): string {
 /** 发送心跳 (开启统计时才发); reader=true 表示今天打开过书 */
 export async function pingUsage(reader = false): Promise<void> {
   const settings = useSettings()
-  if (!settings.usageStats) return
+  if (!PING_ENDPOINT || !settings.usageStats) return
   if (isTestEnvironment(navigator, location.hostname, isTauri())) return
   const s = store()
   const day = beijingDay()

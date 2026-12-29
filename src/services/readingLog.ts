@@ -1,7 +1,7 @@
 /**
  * 阅读记录: 按天、按书记录阅读秒数 (GitHub #7).
  *
- * 存在独立的 IndexedDB `lightread-stats` 里 (与书库、同步基线分开), 每行一个
+ * 存在独立的 IndexedDB `bookisland-stats` 里 (与书库、同步基线分开), 每行一个
  * `${device}|${day}|${ref}`:
  * - `ref = id:<本地 bookId>`: 本机阅读时记下 (library.addReadingTime 调用 recordReading).
  * - `ref = h:<内容 hash>`: 同步落地的记录 (别的设备读的, 或本机缺失、由同步补回的差额).
@@ -140,13 +140,13 @@ export function createMemoryReadingLogStore(initial: ReadingLogRow[] = []): Read
   }
 }
 
-/** IndexedDB 实现 (Dexie 按需加载), 库名 `lightread-stats` */
-export function createDexieReadingLogStore(): ReadingLogStore {
+/** IndexedDB 实现 (Dexie 按需加载), 库名 `bookisland-stats` */
+export function createDexieReadingLogStore(name = 'bookisland-stats'): ReadingLogStore {
   type Db = Dexie & { log: Table<ReadingLogRow, string> }
   let dbPromise: Promise<Db> | null = null
   const db = () => {
     dbPromise ??= import('dexie').then(({ default: DexieCtor }) => {
-      const d = new DexieCtor('lightread-stats') as Db
+      const d = new DexieCtor(name) as Db
       d.version(1).stores({ log: 'key, day' })
       return d
     }).catch(err => {

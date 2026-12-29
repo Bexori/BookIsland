@@ -98,7 +98,7 @@ try {
   assert.equal(requests.length, count)
   check('switching cached fonts and reloading reader use persisted font bytes without a network request')
   await p.evaluate(() => new Promise((resolve, reject) => {
-    const request = indexedDB.open('lightread-mobile-fonts')
+    const request = indexedDB.open('bookisland-mobile-fonts')
     request.onsuccess = () => {
       const db = request.result, tx = db.transaction('files', 'readwrite')
       tx.objectStore('files').delete('idb:catalog-wenkai-v1.530.ttf')
@@ -154,7 +154,7 @@ try {
   assert.equal((await state()).customFonts.length, 10)
   assert.equal((await state()).reader.fontFamily, '')
   const left = await p.evaluate(() => new Promise((resolve, reject) => {
-    const request = indexedDB.open('lightread-mobile-fonts')
+    const request = indexedDB.open('bookisland-mobile-fonts')
     request.onsuccess = () => {
       const keys = request.result.transaction('files').objectStore('files').getAllKeys()
       keys.onsuccess = () => { request.result.close(); resolve(keys.result.filter(key => String(key).startsWith('idb:user-'))) }

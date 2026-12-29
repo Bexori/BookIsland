@@ -3,7 +3,7 @@
  * 竖屏 (手机竖着拿) 拇指在上下方向够得着、左右两侧很窄, 改按上·中·下三等分。
  * 自动阅读开着时 (含暂停中) 不设翻页区, 整屏轻点只用来暂停 / 继续, 免得误点翻走。
  *
- * 单手翻页 (App 默认, 设置 `oneHandTurn`): 点哪里都是下一页, 双击呼出工具栏, 往回翻靠右滑 / 下滑;
+ * 单手翻页 (手机滚动模式可选, 设置 `oneHandTurn`): 点哪里都是下一页, 双击呼出工具栏, 往回翻靠右滑 / 下滑;
  * 拇指只用够到屏幕下半部分。双击由 createDoubleTap 认出, 单击因此要等一个双击间隔才生效。
  */
 export type TapZone = 'prev' | 'menu' | 'next'
@@ -110,4 +110,10 @@ export function createDoubleTap(timers: DoubleTapTimers = { set: (fn, ms) => set
       pending = null
     },
   }
+}
+
+/** Lock a paginated gesture to its initial dominant axis, ignoring small finger jitter. */
+export function swipeAxis(dx: number, dy: number): 'horizontal' | 'vertical' | null {
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < 8) return null
+  return Math.abs(dx) > Math.abs(dy) * 1.15 ? 'horizontal' : 'vertical'
 }

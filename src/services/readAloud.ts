@@ -403,7 +403,7 @@ export interface ListenBookmark {
   at: number
 }
 
-const bookmarkKey = (bookId: string) => `lightread-tts-pos:${bookId}`
+const bookmarkKey = (bookId: string) => `bookisland-tts-pos:${bookId}`
 
 export function loadListenBookmark(bookId: string): ListenBookmark | null {
   try {

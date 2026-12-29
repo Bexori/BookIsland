@@ -4,7 +4,7 @@
  * 连接 Vite 开发服务器 (用到 /src/storage/index.ts 动态导入):
  *   npm run dev                                         # 桌面界面
  *   E2E_BASE=http://localhost:5173 node scripts/e2e-highlight-style.mjs
- *   LIGHTREAD_UI=mobile npm run dev                     # App 界面 (只测划线风格)
+ *   BOOKISLAND_UI=mobile npm run dev                     # App 界面 (只测划线风格)
  *   E2E_MOBILE=1 E2E_BASE=http://localhost:5173 node scripts/e2e-highlight-style.mjs
  * 截图在 E2E_OUT (默认 /tmp/lightread-highlight-style)。
  */
@@ -58,7 +58,7 @@ const p = await context.newPage()
 p.setDefaultTimeout(20000)
 const errors = []
 p.on('pageerror', e => errors.push(e.message))
-await p.addInitScript(() => localStorage.setItem('lightread-language', 'zh'))
+await p.addInitScript(() => localStorage.setItem('bookisland-language', 'zh'))
 
 const step = async (name, fn) => { await fn(); console.log('PASS', name) }
 const shot = name => p.screenshot({ path: `${out}/${name}.png`, animations: 'disabled' })
