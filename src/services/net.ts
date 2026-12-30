@@ -106,6 +106,10 @@ export async function fetchRemote(
 export async function fetchXml(url: string, auth?: RequestAuth, init?: RemoteRequestInit): Promise<Document> {
   const res = await fetchRemote(url, auth, init)
   const text = await res.text()
+  return parseRemoteXml(text)
+}
+
+export function parseRemoteXml(text: string): Document {
   const doc = new DOMParser().parseFromString(text, 'application/xml')
   if (doc.querySelector('parsererror')) throw new Error(t('net.invalidXml'))
   return doc

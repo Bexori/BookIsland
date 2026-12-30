@@ -9,7 +9,7 @@ import {
   type OpdsPage, type OpdsPublication,
 } from '../../services/opds.ts'
 import {
-  looksLikeConnectionText, parseConnectionText, pickPrimaryAcquisition, splitUrlCredentials,
+  isLegadoSource, looksLikeConnectionText, parseConnectionText, pickPrimaryAcquisition, splitUrlCredentials,
   userOpdsSources, withTimeout, type ConnectionInfo,
 } from '../../services/privateLibrary.ts'
 import { readerPath } from '../../services/readerRoute.ts'
@@ -589,7 +589,12 @@ watch(connText, text => {
     if (connStatus.value && !connStatus.value.ok) connStatus.value = null
     return
   }
-  const info = parseConnectionText(text)
+  const legacy = isLegadoSource(text)
+  const info = legacy ? null : parseConnectionText(text)
+  if (legacy || (info?.url && isLegadoSource(info.url))) {
+    connStatus.value = { ok: false, text: t('catalog.legacySource') }
+    return
+  }
   if (info) applyConnection(info)
   else connStatus.value = { ok: false, text: t('catalog.connectionNotRecognized') }
 })
@@ -600,12 +605,25 @@ watch(connText, text => {
  */
 function onConnectionPaste(e: ClipboardEvent, wholeBlockOnly: boolean) {
   const text = e.clipboardData?.getData('text') ?? ''
+  const legacy = isLegadoSource(text)
+  const info = legacy ? null : parseConnectionText(text)
+  if (legacy || (info?.url && isLegadoSource(info.url))) {
+    e.preventDefault()
+    if (wholeBlockOnly) sourceFormError.value = t('catalog.legacySource')
+    else connStatus.value = { ok: false, text: t('catalog.legacySource') }
+    return
+  }
   if (wholeBlockOnly && !looksLikeConnectionText(text)) return
-  const info = parseConnectionText(text)
   if (!info) return
   e.preventDefault()
   connText.value = ''
   applyConnection(info)
+}
+
+function showPublicCatalogs() {
+  const catalogs = document.getElementById('public-catalogs')
+  catalogs?.scrollIntoView({ block: 'start' })
+  catalogs?.focus({ preventScroll: true })
 }
 
 function openAdd() {
@@ -881,6 +899,10 @@ async function download(pub: OpdsPublication, acq: OpdsPublication['acquisitions
  * 编辑成另一条自定义书源的地址时拒绝. 每次保存记下修改时间 updatedAt, 多端同步按它决定谁的改动胜出.
  */
 async function saveSource() {
+  if (isLegadoSource(newUrl.value)) {
+    sourceFormError.value = t('catalog.legacySource')
+    return
+  }
   // 地址里内嵌的 user:pass@ 拆到账号字段 (浏览器 fetch 不接受带凭据的 URL)
   const split = splitUrlCredentials(newUrl.value)
   const url = split.url
@@ -974,6 +996,7 @@ async function removeSource(s: CatalogSourceRec) {
             {{ uniSearching ? t('library.ghSearching') : t('library.ghSearch') }}
           </button>
         </form>
+        <button type="button" class="btn btn-sm btn-ghost" @click="showPublicCatalogs">{{ t('catalog.browsePublicCatalogs') }}</button>
 
         <div class="scope-summary"><p><span>{{ t('catalog.scopeLabel') }}：</span>{{ searchScopeSummary || t('catalog.chooseSearchSource') }}</p><button type="button" class="scope-choose" @click="scopeOpen = true">{{ t('v2.chooseScope') }}</button></div>
         <p v-if="!hasSearchScope" class="uni-hint warn" role="status">{{ t('catalog.chooseSearchSource') }}</p>
@@ -1175,7 +1198,7 @@ async function removeSource(s: CatalogSourceRec) {
       </section>
 
       <!-- 书库与目录 (内置 + 用户添加的 OPDS) -->
-      <section v-for="group in sourceGroups" :key="group.id" class="cat-section source-group" :data-source-group="group.id">
+      <section v-for="group in sourceGroups" :key="group.id" class="cat-section source-group" :data-source-group="group.id" :id="group.id === 'public' ? 'public-catalogs' : undefined" :tabindex="group.id === 'public' ? -1 : undefined">
         <div class="section-head">
           <div>
             <h2>{{ group.title }}</h2>
@@ -1503,6 +1526,7 @@ async function removeSource(s: CatalogSourceRec) {
     <!-- 添加书源弹窗 -->
     <AppModal v-if="showAdd" :title="editingSource ? t('catalog.editModalTitle') : t('catalog.addModalTitle')" @close="closeAdd">
       <div class="source-dialog-content">
+        <p class="form-hint">{{ t('catalog.sourceFormatHint') }}</p>
         <div class="form-row">
           <label for="src-conn">{{ t('catalog.pasteConnection') }}</label>
           <textarea

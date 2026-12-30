@@ -10,7 +10,7 @@ import {
   type OpdsPage, type OpdsPublication,
 } from '../services/opds'
 import {
-  looksLikeConnectionText, parseConnectionText, pickPrimaryAcquisition, splitUrlCredentials,
+  isLegadoSource, looksLikeConnectionText, parseConnectionText, pickPrimaryAcquisition, splitUrlCredentials,
   userOpdsSources, withTimeout, type ConnectionInfo,
 } from '../services/privateLibrary'
 import { readerPath } from '../services/readerRoute'
@@ -620,7 +620,12 @@ watch(connText, text => {
     if (connStatus.value && !connStatus.value.ok) connStatus.value = null
     return
   }
-  const info = parseConnectionText(text)
+  const legacy = isLegadoSource(text)
+  const info = legacy ? null : parseConnectionText(text)
+  if (legacy || (info?.url && isLegadoSource(info.url))) {
+    connStatus.value = { ok: false, text: t('catalog.legacySource') }
+    return
+  }
   if (info) applyConnection(info)
   else connStatus.value = { ok: false, text: t('catalog.connectionNotRecognized') }
 })
@@ -631,12 +636,24 @@ watch(connText, text => {
  */
 function onConnectionPaste(e: ClipboardEvent, wholeBlockOnly: boolean) {
   const text = e.clipboardData?.getData('text') ?? ''
+  const legacy = isLegadoSource(text)
+  const info = legacy ? null : parseConnectionText(text)
+  if (legacy || (info?.url && isLegadoSource(info.url))) {
+    e.preventDefault()
+    connStatus.value = { ok: false, text: t('catalog.legacySource') }
+    return
+  }
   if (wholeBlockOnly && !looksLikeConnectionText(text)) return
-  const info = parseConnectionText(text)
   if (!info) return
   e.preventDefault()
   connText.value = ''
   applyConnection(info)
+}
+
+function showPublicCatalogs() {
+  const catalogs = document.getElementById('public-catalogs')
+  catalogs?.scrollIntoView({ block: 'start' })
+  catalogs?.focus({ preventScroll: true })
 }
 
 function openAdd() {
@@ -914,6 +931,10 @@ async function download(pub: OpdsPublication, acq: OpdsPublication['acquisitions
  * 编辑成另一条自定义书源的地址时拒绝. 每次保存记下修改时间 updatedAt, 多端同步按它决定谁的改动胜出.
  */
 async function saveSource() {
+  if (isLegadoSource(newUrl.value)) {
+    connStatus.value = { ok: false, text: t('catalog.legacySource') }
+    return
+  }
   // 地址里内嵌的 user:pass@ 拆到账号字段 (浏览器 fetch 不接受带凭据的 URL)
   const split = splitUrlCredentials(newUrl.value)
   const url = split.url
@@ -999,6 +1020,7 @@ async function removeSource(s: CatalogSourceRec) {
             {{ uniSearching ? t('library.ghSearching') : t('library.ghSearch') }}
           </button>
         </form>
+        <button type="button" class="btn btn-sm btn-ghost" @click="showPublicCatalogs">{{ t('catalog.browsePublicCatalogs') }}</button>
 
         <div class="uni-scope-row">
           <span class="uni-scope-label">{{ t('catalog.scopeLabel') }}</span>
@@ -1270,11 +1292,11 @@ async function removeSource(s: CatalogSourceRec) {
       </section>
 
       <!-- 书库与目录 (内置 + 用户添加的 OPDS) -->
-      <section v-show="!curatedOpen" class="cat-section">
+      <section v-show="!curatedOpen" id="public-catalogs" class="cat-section" tabindex="-1">
         <div class="section-head">
           <div>
             <h2 class="display-heading">{{ t('catalog.sourcesTitle') }}</h2>
-            <p class="section-desc">{{ t('catalog.sourcesDesc') }}</p>
+            <p class="section-desc">{{ t('catalog.publicCatalogHint') }}</p>
           </div>
         </div>
         <div class="source-grid">
@@ -1610,6 +1632,7 @@ async function removeSource(s: CatalogSourceRec) {
     <div v-if="showAdd" class="modal-mask" @click.self="closeAdd" @keydown.esc="closeAdd">
       <div class="modal" role="dialog" aria-modal="true" aria-labelledby="add-source-title">
         <h3 id="add-source-title">{{ editingSource ? t('catalog.editModalTitle') : t('catalog.addModalTitle') }}</h3>
+        <p class="form-hint">{{ t('catalog.sourceFormatHint') }}</p>
         <div class="form-row">
           <label for="src-conn">{{ t('catalog.pasteConnection') }}</label>
           <textarea

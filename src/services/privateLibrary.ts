@@ -11,6 +11,30 @@
 // 连接信息
 // ---------------------------------------------------------------------------
 
+export const LEGADO_SOURCE_ERROR = 'UnsupportedLegadoSource'
+
+export function isLegadoSource(input: string): boolean {
+  const text = input.trim()
+  if (/^(?:legado|yuedu):\/\//i.test(text)) return true
+  if (/^[\[{]/.test(text)) {
+    try {
+      const parsed: unknown = JSON.parse(text)
+      const rules: unknown[] = Array.isArray(parsed) ? parsed : [parsed]
+      return rules.some(rule => !!rule && typeof rule === 'object'
+        && 'bookSourceUrl' in rule && ('bookSourceName' in rule || 'ruleSearch' in rule))
+    } catch {
+      return false
+    }
+  }
+  try {
+    const url = new URL(text)
+    return (url.protocol === 'http:' || url.protocol === 'https:')
+      && /(?:^|\.)yckceo\.com$/i.test(url.hostname)
+  } catch {
+    return false
+  }
+}
+
 export interface ConnectionInfo {
   title?: string
   url?: string

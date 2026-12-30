@@ -83,6 +83,9 @@ pub(crate) fn content_range_starts_at(header: Option<&str>, start: u64) -> bool 
         == Some(start)
 }
 
+pub(crate) const INVALID_DOWNLOAD_SIZE: &str = "文件大小与预期不一致，已丢弃";
+pub(crate) const INVALID_DOWNLOAD_HASH: &str = "文件校验失败，已删除，重试会重新下载";
+
 /// 下载到 path, 期间以 `emit(已下载, 总量, "downloading")` 推送进度; 校验大小与 SHA256。
 /// 断点续传: path 已有半截文件时用 Range 请求接着下 (各来源内容相同, 可以互相接);
 /// 服务器不支持 Range 就从头下。失败时保留半截文件, 下次接着下; 只有校验不通过才删掉。
@@ -123,12 +126,21 @@ pub(crate) async fn download_file(
         }
         let mut resp = req.send().await.map_err(|e| describe_error(&e, via_proxy))?;
         let status = resp.status();
+        let content_range = resp.headers().get(reqwest::header::CONTENT_RANGE).and_then(|v| v.to_str().ok());
         let resumed = downloaded > 0
             && status == reqwest::StatusCode::PARTIAL_CONTENT
-            && content_range_starts_at(
-                resp.headers().get(reqwest::header::CONTENT_RANGE).and_then(|v| v.to_str().ok()),
-                downloaded,
-            );
+            && content_range_starts_at(content_range, downloaded);
+        let reported_size = match status {
+            reqwest::StatusCode::OK => resp.content_length(),
+            reqwest::StatusCode::PARTIAL_CONTENT | reqwest::StatusCode::RANGE_NOT_SATISFIABLE => {
+                content_range.and_then(|v| v.rsplit_once('/')).and_then(|(_, total)| total.trim().parse::<u64>().ok())
+            }
+            _ => None,
+        };
+        if reported_size.is_some_and(|n| n != size) {
+            let _ = std::fs::remove_file(path);
+            return Err(INVALID_DOWNLOAD_SIZE.into());
+        }
         if status == reqwest::StatusCode::RANGE_NOT_SATISFIABLE {
             // 半截文件和服务器上的对不上, 丢掉, 下一次尝试从头下
             let _ = std::fs::remove_file(path);
@@ -152,7 +164,7 @@ pub(crate) async fn download_file(
             if downloaded + chunk.len() as u64 > size {
                 drop(file);
                 let _ = std::fs::remove_file(path);
-                return Err("文件比预期大，已丢弃".into());
+                return Err(INVALID_DOWNLOAD_SIZE.into());
             }
             file.write_all(&chunk).map_err(|e| format!("写入失败: {e}"))?;
             hasher.update(&chunk);
@@ -172,7 +184,7 @@ pub(crate) async fn download_file(
     let digest = format!("{:x}", hasher.finalize());
     if digest != sha256 {
         let _ = std::fs::remove_file(path);
-        return Err("文件校验失败，已删除，重试会重新下载".into());
+        return Err(INVALID_DOWNLOAD_HASH.into());
     }
     Ok(())
 }
@@ -188,6 +200,29 @@ mod tests {
         assert!(!content_range_starts_at(Some("bytes 0-999/1000"), 100));
         assert!(!content_range_starts_at(Some("bytes */1000"), 100));
         assert!(!content_range_starts_at(None, 100));
+    }
+
+    #[tokio::test]
+    async fn changed_remote_size_is_rejected_before_downloading_body() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream.set_read_timeout(Some(std::time::Duration::from_secs(3))).unwrap();
+            assert!(stream.read(&mut [0; 1024]).unwrap() > 0);
+            // Simulate a replaced release asset. The body is deliberately absent.
+            stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\n").unwrap();
+        });
+        let dir = std::env::temp_dir().join(format!("bookisland-dl-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("download.part");
+        let result = download_file(&path, &url, 10, "", &Route::Direct, &|_, _, _| {}).await;
+        assert_eq!(result.unwrap_err(), INVALID_DOWNLOAD_SIZE);
+        assert!(!path.exists());
+        server.join().unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

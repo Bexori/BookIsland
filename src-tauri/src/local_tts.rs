@@ -32,6 +32,12 @@ mod stub {
         Err("iOS 暂不支持离线语音包".into())
     }
 
+    #[tauri::command]
+    pub async fn local_tts_install(app: AppHandle, id: String) -> Result<(), String> {
+        let _ = (app, id);
+        Err("iOS 暂不支持离线语音包".into())
+    }
+
     #[derive(Serialize)]
     pub struct LocalTtsDownloadState {
         pub running: bool,
@@ -76,6 +82,8 @@ use sherpa_onnx::{
     GenerationConfig, OfflineTts, OfflineTtsConfig, OfflineTtsKokoroModelConfig,
     OfflineTtsModelConfig,
 };
+use sha2::Digest;
+use std::io::{Read, Seek};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use tauri::{AppHandle, Emitter, Manager};
@@ -83,15 +91,12 @@ use tauri::{AppHandle, Emitter, Manager};
 const MODEL_DIR: &str = "tts-models/kokoro-multi-lang-v1_1";
 const MODEL_URL: &str =
     "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_1.tar.bz2";
-// Use the model publisher directly; no original-project mirror.
-const MODEL_MIRROR_URLS: &[&str] = &[];
-
-/// GitHub release 资产公布的摘要与大小 (2026-10-05 经 GitHub API 核对)
-const MODEL_SHA256: &str = "a3f4c73d043860e3fd2e5b06f36795eb81de0fc8e8de6df703245edddd87dbad";
-const MODEL_SIZE: u64 = 364_816_464;
+/// Publisher release asset uploaded on 2026-12-26.
+const MODEL_SHA256: &str = "6875844c082121da6e448dcb1e7f22f579042589e48611907a7d4913e88bed62";
+const MODEL_SIZE: u64 = 364_828_737;
 
 pub(crate) use crate::model_download::{download_routes, Route};
-use crate::model_download::{download_file, normalize_proxy};
+use crate::model_download::{download_file, normalize_proxy, INVALID_DOWNLOAD_HASH, INVALID_DOWNLOAD_SIZE};
 
 #[cfg(test)]
 pub(crate) async fn synthesize_for_test(root: PathBuf, text: String) -> Result<Vec<u8>, String> {
@@ -140,17 +145,19 @@ fn model_root(app: &AppHandle) -> Result<PathBuf, String> {
 /// 杀毒软件锁文件、磁盘满) 会留下截断的 model.onnx, 原生库加载它时会直接结束进程 (闪退),
 /// 而且每次启动预加载都会再闪退一次。大小不对就当作没装好, 重新下载 / 解压。
 const REQUIRED_FILES: &[(&str, u64)] = &[
-    ("model.onnx", 325_631_784),
     ("voices.bin", 53_790_720),
     ("tokens.txt", 1_111),
-    ("lexicon-zh.txt", 2_119_465),
     ("lexicon-us-en.txt", 5_956_885),
 ];
 
 fn model_ready(root: &Path) -> bool {
-    REQUIRED_FILES
-        .iter()
-        .all(|(name, size)| std::fs::metadata(root.join(name)).map(|m| m.len() == *size).unwrap_or(false))
+    let has_size = |name: &str, size| {
+        std::fs::metadata(root.join(name)).is_ok_and(|m| m.is_file() && m.len() == size)
+    };
+    let current = has_size("model.onnx", 325_561_476) && has_size("lexicon-zh.txt", 2_122_145);
+    let previous = has_size("model.onnx", 325_631_784) && has_size("lexicon-zh.txt", 2_119_465);
+    (current || previous)
+        && REQUIRED_FILES.iter().all(|(name, size)| has_size(name, *size))
         && root.join("espeak-ng-data").is_dir()
 }
 
@@ -187,7 +194,7 @@ static DOWNLOAD_JOB: OnceLock<Mutex<Option<tokio::sync::watch::Receiver<JobResul
 static DOWNLOAD_PROGRESS: OnceLock<Mutex<Option<DownloadProgress>>> = OnceLock::new();
 
 fn archive_path(root: &Path) -> Result<PathBuf, String> {
-    Ok(root.parent().ok_or("路径异常")?.join("kokoro-download.tar.bz2"))
+    Ok(root.parent().ok_or("路径异常")?.join(format!("kokoro-download-{}.tar.bz2", &MODEL_SHA256[..8])))
 }
 
 #[derive(Serialize)]
@@ -223,11 +230,17 @@ pub fn local_tts_download_state(app: AppHandle) -> Result<LocalTtsDownloadState,
 /// 把已校验的安装包解压到 root 同级的临时目录, 关键文件大小都对再整体换到 root。
 /// 失败时保留安装包 (已通过 SHA256), 重试不必重新下载。
 pub(crate) fn install_archive(archive: &Path, root: &Path) -> Result<(), String> {
+    let file = std::fs::File::open(archive).map_err(|e| format!("读取包失败: {e}"))?;
+    unpack_archive(file, root)?;
+    let _ = std::fs::remove_file(archive);
+    Ok(())
+}
+
+fn unpack_archive(file: std::fs::File, root: &Path) -> Result<(), String> {
     let parent = root.parent().ok_or("路径异常")?;
     let staging = parent.join("kokoro-unpack.partial");
     let _ = std::fs::remove_dir_all(&staging);
     std::fs::create_dir_all(&staging).map_err(|e| format!("创建目录失败: {e}"))?;
-    let file = std::fs::File::open(archive).map_err(|e| format!("读取包失败: {e}"))?;
     let mut tar = tar::Archive::new(bzip2::read::BzDecoder::new(file));
     let unpacked = staging.join(MODEL_DIR.rsplit('/').next().unwrap_or("kokoro-multi-lang-v1_1"));
     let result = tar
@@ -247,9 +260,7 @@ pub(crate) fn install_archive(archive: &Path, root: &Path) -> Result<(), String>
             std::fs::rename(&unpacked, root).map_err(|e| format!("安装失败: {e}"))
         });
     let _ = std::fs::remove_dir_all(&staging);
-    result?;
-    let _ = std::fs::remove_file(archive);
-    Ok(())
+    result
 }
 
 /// 下载并解压模型包; 进度经 `local-tts-progress` 事件推送。已有任务时等待它的结果。
@@ -258,6 +269,23 @@ pub async fn local_tts_download(app: AppHandle, proxy: Option<String>) -> Result
     if model_ready(&model_root(&app)?) {
         return Ok(());
     }
+    run_pack_job(run_download(app, proxy)).await
+}
+
+#[tauri::command]
+pub async fn local_tts_install(app: AppHandle, id: String) -> Result<(), String> {
+    if id.len() != 32 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("无效的语音包文件编号".into());
+    }
+    if model_ready(&model_root(&app)?) {
+        return Ok(());
+    }
+    run_pack_job(install_local_pack(app, id)).await
+}
+
+async fn run_pack_job(
+    task: impl std::future::Future<Output = Result<(), String>> + Send + 'static,
+) -> Result<(), String> {
     let mut rx = {
         let mut job = DOWNLOAD_JOB.get_or_init(|| Mutex::new(None)).lock().map_err(|_| "下载状态锁已损坏")?;
         match job.as_ref() {
@@ -266,7 +294,7 @@ pub async fn local_tts_download(app: AppHandle, proxy: Option<String>) -> Result
                 let (tx, rx) = tokio::sync::watch::channel(None);
                 *job = Some(rx.clone());
                 tauri::async_runtime::spawn(async move {
-                    let result = run_download(app, proxy).await;
+                    let result = task.await;
                     if let Ok(mut p) = DOWNLOAD_PROGRESS.get_or_init(|| Mutex::new(None)).lock() {
                         *p = None;
                     }
@@ -281,6 +309,43 @@ pub async fn local_tts_download(app: AppHandle, proxy: Option<String>) -> Result
     result.unwrap_or_else(|| Err("下载任务意外结束".into()))
 }
 
+fn progress_emitter(app: AppHandle) -> std::sync::Arc<impl Fn(u64, u64, &str) + Send + Sync + 'static> {
+    std::sync::Arc::new(move |downloaded: u64, total: u64, phase: &str| {
+        let progress = DownloadProgress { downloaded, total, phase: phase.into() };
+        if let Ok(mut p) = DOWNLOAD_PROGRESS.get_or_init(|| Mutex::new(None)).lock() {
+            *p = Some(progress.clone());
+        }
+        let _ = app.emit("local-tts-progress", progress);
+    })
+}
+
+pub(crate) fn install_verified_package(archive: &Path, root: &Path, on_verified: impl FnOnce()) -> Result<(), String> {
+    let mut file = std::fs::File::open(archive).map_err(|e| format!("读取语音包失败: {e}"))?;
+    let mut hasher = sha2::Sha256::new();
+    let bytes = std::io::copy(&mut (&mut file).take(MODEL_SIZE + 1), &mut hasher)
+        .map_err(|e| format!("读取语音包失败: {e}"))?;
+    if bytes != MODEL_SIZE || format!("{:x}", hasher.finalize()) != MODEL_SHA256 {
+        return Err("LOCAL_TTS_INVALID_PACKAGE".into());
+    }
+    file.rewind().map_err(|e| format!("读取语音包失败: {e}"))?;
+    on_verified();
+    unpack_archive(file, root)
+}
+
+async fn install_local_pack(app: AppHandle, id: String) -> Result<(), String> {
+    let root = model_root(&app)?;
+    let staged = root.parent().ok_or("路径异常")?.join(format!("kokoro-import-{id}.part"));
+    let emit = progress_emitter(app);
+    emit(0, MODEL_SIZE, "verifying");
+    tokio::task::spawn_blocking(move || {
+        install_verified_package(&staged, &root, || emit(MODEL_SIZE, MODEL_SIZE, "extracting"))?;
+        emit(MODEL_SIZE, MODEL_SIZE, "done");
+        Ok(())
+    })
+    .await
+    .map_err(|e| format!("安装任务失败: {e}"))?
+}
+
 async fn run_download(app: AppHandle, proxy: Option<String>) -> Result<(), String> {
     let root = model_root(&app)?;
     let parent = root
@@ -289,16 +354,7 @@ async fn run_download(app: AppHandle, proxy: Option<String>) -> Result<(), Strin
         .to_path_buf();
     std::fs::create_dir_all(&parent).map_err(|e| format!("创建目录失败: {e}"))?;
 
-    let emit = {
-        let app = app.clone();
-        std::sync::Arc::new(move |downloaded: u64, total: u64, phase: &str| {
-            let progress = DownloadProgress { downloaded, total, phase: phase.into() };
-            if let Ok(mut p) = DOWNLOAD_PROGRESS.get_or_init(|| Mutex::new(None)).lock() {
-                *p = Some(progress.clone());
-            }
-            let _ = app.emit("local-tts-progress", progress);
-        })
-    };
+    let emit = progress_emitter(app);
     emit(0, MODEL_SIZE, "connecting");
 
     // 下载: 先走设置里的代理, 代理连不上再直连 (未设代理时 reqwest 自动用系统代理);
@@ -308,24 +364,20 @@ async fn run_download(app: AppHandle, proxy: Option<String>) -> Result<(), Strin
     let proxy = proxy.as_deref().and_then(normalize_proxy);
     let mut errors: Vec<String> = Vec::new();
     let mut ok = false;
-    // 先镜像, 再 GitHub; 每个来源都按「代理 → 直连」各试一次。
-    // 镜像在前: 2026-11-14 发现上游 Release 里的同名文件被重新上传过 (大小与摘要都变了), 从 GitHub 下的包
-    // 校验必然不过, 两条线路各白下一遍 (约 700MB) 才轮到镜像; 镜像是我们自己放的那一份, 与记录的摘要一致。
-    let n_mirrors = MODEL_MIRROR_URLS.len();
-    'sources: for (si, url) in MODEL_MIRROR_URLS.iter().copied().chain(std::iter::once(MODEL_URL)).enumerate() {
-        let source = if si < n_mirrors { "镜像" } else { "GitHub" };
-        for route in download_routes(proxy.clone()) {
-            match download_archive(&archive_path, url, &route, &emit).await {
-                Ok(()) => {
-                    ok = true;
-                    break 'sources;
-                }
-                Err(e) => errors.push(match &route {
-                    Route::Proxy(p) => format!("{source} 经代理 {p}: {e}"),
-                    Route::System => format!("{source} 经系统代理: {e}"),
-                    Route::Direct => format!("{source} 直连: {e}"),
-                }),
+    for route in download_routes(proxy.clone()) {
+        match download_archive(&archive_path, MODEL_URL, &route, &emit).await {
+            Ok(()) => {
+                ok = true;
+                break;
             }
+            Err(e) if e == INVALID_DOWNLOAD_SIZE || e == INVALID_DOWNLOAD_HASH => {
+                return Err("LOCAL_TTS_INVALID_PACKAGE".into());
+            }
+            Err(e) => errors.push(match route {
+                Route::Proxy(_) => format!("应用代理: {e}"),
+                Route::System => format!("系统代理: {e}"),
+                Route::Direct => format!("直连: {e}"),
+            }),
         }
     }
     if !ok {
@@ -349,9 +401,7 @@ async fn run_download(app: AppHandle, proxy: Option<String>) -> Result<(), Strin
         .map_err(|e| format!("任务失败: {e}"))??;
     emit(MODEL_SIZE, MODEL_SIZE, "done");
 
-    if !model_ready(&model_root(&app)?) {
-        return Err("解压后未找到模型文件".into());
-    }
+    let _ = std::fs::remove_file(parent.join("kokoro-download.tar.bz2"));
     Ok(())
 }
 
@@ -812,18 +862,34 @@ mod download_live {
     #[tokio::test(flavor = "current_thread")]
     #[ignore]
     async fn installs_into_unicode_dir_and_synthesizes() {
-        use super::desktop::{install_archive, synthesize_for_test, Route};
-        let dir = std::env::temp_dir().join("书屿 测试").join("tts-models");
+        use super::desktop::{install_archive, install_verified_package, synthesize_for_test, Route};
+        let test_folder = std::env::var_os("BOOKISLAND_KOKORO_TEST_DIR")
+            .map(|path| std::path::PathBuf::from(path).join(format!("bookisland-kokoro-{}", std::process::id())))
+            .unwrap_or_else(|| std::env::temp_dir().join("书屿 测试"));
+        let dir = test_folder.join("tts-models");
         let _ = std::fs::remove_dir_all(dir.parent().unwrap());
         std::fs::create_dir_all(&dir).unwrap();
         let archive = dir.join("kokoro-download.tar.bz2");
-        download_archive_for_test(&archive, &Route::Direct).await.expect("download");
+        let local = std::env::var_os("BOOKISLAND_KOKORO_TEST_PACKAGE").map(std::path::PathBuf::from);
         let root = dir.join("kokoro-multi-lang-v1_1");
         // 模拟上次解压中断留下的残缺目录: 应被替换
         std::fs::create_dir_all(&root).unwrap();
         std::fs::write(root.join("model.onnx"), b"truncated").unwrap();
-        install_archive(&archive, &root).expect("install");
-        assert!(!archive.exists(), "archive removed after install");
+        if let Some(package) = local {
+            let incorrect = dir.join("invalid.tar.bz2");
+            std::fs::write(&incorrect, b"incorrect package").unwrap();
+            assert_eq!(
+                install_verified_package(&incorrect, &root, || panic!("invalid package accepted")).unwrap_err(),
+                "LOCAL_TTS_INVALID_PACKAGE"
+            );
+            assert_eq!(std::fs::read(root.join("model.onnx")).unwrap(), b"truncated");
+            install_verified_package(&package, &root, || {}).expect("verify and install");
+            assert!(package.is_file(), "selected package must remain intact");
+        } else {
+            download_archive_for_test(&archive, &Route::Direct).await.expect("download");
+            install_archive(&archive, &root).expect("install");
+            assert!(!archive.exists(), "archive removed after install");
+        }
         let wav = synthesize_for_test(root.clone(), "离线语音安装测试。".into()).await.expect("synthesize");
         assert_eq!(&wav[..4], b"RIFF");
         let _ = std::fs::remove_dir_all(dir.parent().unwrap());
@@ -865,8 +931,17 @@ mod download_live {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("pack.tar.bz2");
-        let first = tokio::time::timeout(std::time::Duration::from_secs(4), download_archive_for_test(&path, &Route::Direct)).await;
-        assert!(first.is_err(), "first attempt should be cut off by the timeout");
+        if let Some(package) = std::env::var_os("BOOKISLAND_KOKORO_TEST_PACKAGE") {
+            // Exercise the real server's Range response without fetching another full copy.
+            use std::io::Read;
+            let file = std::fs::File::open(package).unwrap();
+            let partial_size = file.metadata().unwrap().len() - 1024 * 1024;
+            let mut partial_file = std::fs::File::create(&path).unwrap();
+            std::io::copy(&mut file.take(partial_size), &mut partial_file).unwrap();
+        } else {
+            let first = tokio::time::timeout(std::time::Duration::from_secs(4), download_archive_for_test(&path, &Route::Direct)).await;
+            assert!(first.is_err(), "first attempt should be cut off by the timeout");
+        }
         let partial = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
         assert!(partial > 0, "partial file should be kept");
         let started = std::time::Instant::now();

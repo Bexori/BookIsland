@@ -288,6 +288,7 @@ pub fn run() {
       calibre::calibre_read_file,
       local_tts::local_tts_status,
       local_tts::local_tts_download,
+      local_tts::local_tts_install,
       local_tts::local_tts_download_state,
       local_tts::local_tts_clear_crash,
       tts_device::local_tts_device_check,

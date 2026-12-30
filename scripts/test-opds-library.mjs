@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
 import { beforeEach, test } from 'node:test'
 import {
-  acquisitionLabel, applyOpenSearchOffsets, fillSearchTemplate, findSearchLink, looksLikeConnectionText,
+  acquisitionLabel, applyOpenSearchOffsets, fillSearchTemplate, findSearchLink, isLegadoSource, looksLikeConnectionText,
   parseConnectionText, pickOpenSearchUrl, pickPrimaryAcquisition, resolveTemplateHref, sortAcquisitions,
   splitUrlCredentials, TimeoutError, userOpdsSources, withTimeout,
 } from '../src/services/privateLibrary.ts'
@@ -11,6 +11,17 @@ import {
 // ---------------------------------------------------------------------------
 // 连接信息
 // ---------------------------------------------------------------------------
+
+test('detects Legado rules without treating unrelated JSON or OPDS addresses as Legado', () => {
+  const rule = { bookSourceUrl: 'https://example.com', bookSourceName: 'Demo' }
+  assert.equal(isLegadoSource(JSON.stringify(rule)), true)
+  assert.equal(isLegadoSource(JSON.stringify([rule])), true)
+  assert.equal(isLegadoSource('legado://import/bookSource'), true)
+  assert.equal(isLegadoSource('https://www.yckceo.com/yuedu/shuyuan'), true)
+  assert.equal(isLegadoSource('https://yckceo.com.example.org/opds'), false)
+  assert.equal(isLegadoSource('https://library.example.org/opds.json'), false)
+  assert.equal(isLegadoSource(JSON.stringify({ metadata: { title: 'OPDS' }, publications: [] })), false)
+})
 
 const SERVER_TEXT = `书屿 → 书源 → 添加书源
 名称：我的百度书库
@@ -22,7 +33,7 @@ test('parses the exact connection text written by the library server', () => {
   assert.deepEqual(parseConnectionText(SERVER_TEXT), {
     title: '我的百度书库',
     url: 'https://library.jiangshu.ai/opds',
-    username: 'bookisland',
+    username: 'lightread',
     password: 'xxxxxxxx',
   })
   assert.equal(looksLikeConnectionText(SERVER_TEXT), true)
@@ -188,6 +199,11 @@ const stubs = {
       if (doc instanceof Error) throw doc
       return doc
     }
+    export const fetchRemote = async (...args) => {
+      const doc = await fetchXml(...args)
+      return { text: async () => typeof doc === 'string' ? doc : JSON.stringify(doc) }
+    }
+    export const parseRemoteXml = text => JSON.parse(text)
     export const fetchBlob = async () => { throw new Error('unused') }`,
   './importer': 'export const importFile = async () => ({ ok: true })',
   './format': 'export const detectFormat = () => "epub"',
@@ -230,6 +246,13 @@ beforeEach(() => {
   state.docs.clear()
   state.calls.length = 0
   opds.forgetSearchTemplate()
+})
+
+test('saved URLs returning Legado JSON get an actionable error before feed parsing', async () => {
+  state.docs.set(ROOT, JSON.stringify([{ bookSourceName: 'Demo', bookSourceUrl: 'https://example.org' }]))
+  await assert.rejects(opds.loadOpdsPage(ROOT, AUTH), { message: 'UnsupportedLegadoSource' })
+  await assert.rejects(opds.loadOpdsPage('https://www.yckceo.com/yuedu/'), { message: 'UnsupportedLegadoSource' })
+  assert.deepEqual(state.calls.map(call => call.url), [ROOT])
 })
 
 test('direct-template source: root then search, both with credentials; template is cached', async () => {

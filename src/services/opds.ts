@@ -1,11 +1,11 @@
 /** OPDS 目录客户端: 基于 foliate-js 的协议解析 */
 import { getFeed, SYMBOL } from 'foliate-js/opds.js'
-import { fetchXml, fetchBlob, type RequestAuth } from './net'
+import { fetchXml, fetchBlob, fetchRemote, parseRemoteXml, type RequestAuth } from './net'
 import { detectFormat } from './format'
 import { importFile } from './importer'
 import { t } from '../i18n'
 import {
-  acquisitionLabel, applyOpenSearchOffsets, fillSearchTemplate, findSearchLink, pickOpenSearchUrl,
+  LEGADO_SOURCE_ERROR, isLegadoSource, acquisitionLabel, applyOpenSearchOffsets, fillSearchTemplate, findSearchLink, pickOpenSearchUrl,
   resolveTemplateHref, searchLinkUrl, sortAcquisitions, type SearchLink,
 } from './privateLibrary.ts'
 
@@ -90,8 +90,11 @@ function toPublication(pub: any, baseUrl: string): OpdsPublication {
 }
 
 export async function loadOpdsPage(url: string, auth?: RequestAuth, signal?: AbortSignal): Promise<OpdsPage> {
-  const doc = await fetchXml(url, auth, signal ? { signal } : undefined)
-  const feed = getFeed(doc)
+  if (isLegadoSource(url)) throw new Error(LEGADO_SOURCE_ERROR)
+  const response = await fetchRemote(url, auth, signal ? { signal } : undefined)
+  const text = await response.text()
+  if (isLegadoSource(text)) throw new Error(LEGADO_SOURCE_ERROR)
+  const feed = getFeed(parseRemoteXml(text))
 
   const navigation: OpdsNavItem[] = []
   const publications: OpdsPublication[] = []

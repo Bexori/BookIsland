@@ -11,6 +11,7 @@ const opdsUrl = new URL('../src/services/opds.ts', import.meta.url).href
 const modules = {
   'foliate-js/opds.js': 'export const getFeed = () => {}; export const isOPDSCatalog = () => false; export const SYMBOL = {}',
   './net': `export const fetchXml = () => {};
+    export const fetchRemote = () => {}; export const parseRemoteXml = () => {};
     export const fetchBlob = async (...args) => { globalThis.__opdsDownloadTest.fetches.push(args); return globalThis.__opdsDownloadTest.response }`,
   './importer': 'export const importFile = async (...args) => { globalThis.__opdsDownloadTest.imports.push(args); return { ok: true, id: "book-id" } }',
   '../i18n': 'export const t = key => globalThis.__opdsDownloadTest.dictionary[key] ?? key',

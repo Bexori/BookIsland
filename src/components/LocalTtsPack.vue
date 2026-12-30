@@ -6,12 +6,15 @@
 import { computed, onMounted, ref } from 'vue'
 import { t } from '../i18n'
 import { useSettings } from '../stores/settings'
-import { localPack, localTtsClearCrash, localTtsDeviceCheck, refreshLocalPack, startLocalDownload, type DeviceCheck } from '../services/localTts'
+import { localPack, localTtsClearCrash, localTtsDeviceCheck, refreshLocalPack, startLocalDownload, startLocalInstall, type DeviceCheck } from '../services/localTts'
 import { resetEdgeFailure } from '../services/tts'
 import { toast } from '../services/toast'
+import { openExternal } from '../services/externalLinks'
+import { LOCAL_TTS_PACKAGE_URL } from '../services/localTtsPackage'
 
 const settings = useSettings()
 const device = ref<DeviceCheck | null>(null)
+const packageInput = ref<HTMLInputElement>()
 
 onMounted(async () => {
   await refreshLocalPack()
@@ -23,6 +26,8 @@ const percent = computed(() => localPack.total ? Math.min(100, Math.floor(localP
 const label = computed(() => {
   if (localPack.running) {
     if (localPack.phase === 'extracting' || localPack.phase === 'done') return t('reader.extracting')
+    if (localPack.phase === 'copying') return t('tts.localCopying', { pct: percent.value })
+    if (localPack.phase === 'verifying') return t('tts.localVerifying')
     if (localPack.phase === 'connecting' && !localPack.downloaded) return t('common.connecting')
     return t('tts.localProgress', { pct: percent.value, done: mb(localPack.downloaded), total: mb(localPack.total) })
   }
@@ -31,6 +36,21 @@ const label = computed(() => {
     : t('tts.downloadLocal')
 })
 const blocked = computed(() => device.value?.ok === false)
+
+function selectPackage(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (file && !localPack.running && !blocked.value) void startLocalInstall(file)
+}
+
+async function openPackageDownload() {
+  try {
+    await openExternal(LOCAL_TTS_PACKAGE_URL)
+  } catch (e) {
+    toast(String(e), 'error')
+  }
+}
 
 async function retry() {
   try {
@@ -59,8 +79,13 @@ async function retry() {
       <button class="btn btn-sm btn-primary local-pack-btn" :disabled="localPack.running || blocked" @click="startLocalDownload">
         {{ label }}
       </button>
+      <template v-if="!blocked">
+        <input ref="packageInput" type="file" hidden @change="selectPackage" />
+        <button class="btn btn-sm" :disabled="localPack.running" @click="packageInput?.click()">{{ t('tts.localInstall') }}</button>
+        <a class="btn btn-sm btn-ghost" :href="LOCAL_TTS_PACKAGE_URL" @click.prevent="openPackageDownload">{{ t('tts.localOfficialPackage') }}</a>
+      </template>
       <span
-        v-if="localPack.running && localPack.phase === 'downloading'"
+        v-if="localPack.running && (localPack.phase === 'downloading' || localPack.phase === 'copying')"
         class="local-pack-bar"
         role="progressbar"
         :aria-valuenow="percent"

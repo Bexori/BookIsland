@@ -8,6 +8,7 @@ import { reactive } from 'vue'
 import { useSettings } from '../../stores/settings.ts'
 import { toast } from '../../services/toast.ts'
 import { t } from '../../i18n/index.ts'
+import { installLocalPackage } from '../../services/localTtsPackage.ts'
 
 export const localTtsAvailable = () => isTauri() && !isIosApp()
 
@@ -21,7 +22,7 @@ export interface LocalTtsStatus {
 export interface DownloadProgress {
   downloaded: number
   total: number
-  phase: 'connecting' | 'downloading' | 'extracting' | 'done'
+  phase: 'connecting' | 'downloading' | 'copying' | 'verifying' | 'extracting' | 'done'
 }
 
 /** Rust 侧拒绝加载 (上次闪退) 时返回的错误 */
@@ -93,18 +94,36 @@ export async function refreshLocalPack(): Promise<void> {
 
 /** 下载语音包 (~350MB), 支持断点续传; 走设置中的网络代理。同一时间只有一个任务 */
 export function startLocalDownload(): Promise<void> {
-  downloadPromise ??= (async () => {
-    await listenProgress()
-    localPack.running = true
+  return runLocalPackTask(async () => {
     if (localPack.phase === 'idle') localPack.phase = 'connecting'
+    const proxy = useSettings().httpProxy.trim()
+    await invoke('local_tts_download', { proxy: proxy || null })
+  })
+}
+
+export function startLocalInstall(file: File): Promise<void> {
+  return runLocalPackTask(async () => {
+    localPack.phase = 'copying'
+    localPack.downloaded = 0
+    localPack.total = file.size
+    await installLocalPackage(file, written => { localPack.downloaded = written })
+  }, true)
+}
+
+function runLocalPackTask(task: () => Promise<void>, fromFile = false): Promise<void> {
+  downloadPromise ??= (async () => {
+    localPack.running = true
     try {
-      const proxy = useSettings().httpProxy.trim()
-      await invoke('local_tts_download', { proxy: proxy || null })
+      await listenProgress()
+      await task()
       localPack.installed = true
       localPack.phase = 'done'
       toast(t('tts.localReady'), 'success')
     } catch (e: any) {
-      toast(t('tts.localDownloadFailed', { msg: e?.message ?? e }), 'error', 8000)
+      const error = String(e?.message ?? e)
+      const msg = error === 'LOCAL_TTS_INVALID_PACKAGE' ? t('tts.localInvalidPackage')
+        : error === 'LOCAL_TTS_BUSY' ? t('tts.localBusy') : error
+      toast(t(fromFile ? 'tts.localInstallFailed' : 'tts.localDownloadFailed', { msg }), 'error', 8000)
       // 失败后显示保留下来的进度 (可续传)
       try {
         const state = await invoke<{ downloaded: number; total: number }>('local_tts_download_state')

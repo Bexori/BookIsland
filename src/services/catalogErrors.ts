@@ -1,8 +1,11 @@
+import { LEGADO_SOURCE_ERROR } from './privateLibrary.ts'
+
 /** Catalog errors are untrusted transport/server text, never display them verbatim. */
 export function catalogErrorKey(error: unknown, webWithoutProxy = false): string {
   const value = error && typeof error === 'object' ? error as { name?: unknown; message?: unknown; status?: unknown } : {}
   // URLs can contain status-like numbers, credentials and long query strings.
   const message = String(value.message ?? error ?? '').replace(/https?:\/\/[^\s<>"']+/gi, '')
+  if (message === LEGADO_SOURCE_ERROR) return 'catalog.legacySource'
   if (/^(AbortError|TimeoutError)$/.test(String(value.name)) || /timed?\s*out|timeout|deadline|超时|搜索等得有点久/i.test(message)) {
     return 'catalog.searchTimeout'
   }
